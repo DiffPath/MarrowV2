@@ -175,6 +175,15 @@ function dxSummaryHTML(f) {
             : `${dxPct(f.marrowMonocytes.pct)}%` +
               (f.marrowMonocytes.increased === true ? ' — increased' : '')],
         ['Megakaryocytes', dxMegText(f)],
+        /* The percentage and not a yes/no: a trace and a CML film score in
+           opposite directions, so the reader needs to see which one was read. */
+        ['Immature granulocytes (blood)', (function () {
+            const g = f.immatureGranulocytes;
+            if (g.pct === null) return '—';
+            return `${dxPct(g.pct)}%` + (g.basis === 'analyzer' ? ' (analyzer)' : '') +
+                (g.increased === true ? ' — increased' : '') +
+                (g.myelocytePeak === true ? ', myelocyte peak' : '');
+        })()],
         ['Leukoerythroblastosis', say(f.leukoerythroblastosis, 'yes', 'no')],
         ['Splenomegaly', say(f.clinical.splenomegaly, 'palpable', 'absent')],
         ['LDH', say(f.clinical.ldhElevated, 'elevated', 'normal')],
@@ -580,7 +589,9 @@ function dxSetComment(text) {
             .map(function (block) {
                 return `<p style="${REPORT_PARAGRAPH}">${block.replace(/\n/g, '<br>')}</p>`;
             })
-            .join('') || '';
+            /* <br> between paragraphs: Epic strips the 8pt margin on paste, so
+               without it a typed blank line vanished (see fillCoreSection). */
+            .join('<br>') || '';
     }
     dxSyncComment();
 }

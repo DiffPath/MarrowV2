@@ -151,12 +151,12 @@ const DX_STEP_ACTIONS = [
       action: 'Assess at least 200 cells per lineage on the aspirate against the 10% threshold' },
 
     { pattern: /cellularity|hypocellular|hypercellular/i,
-      action: 'Cellularity for age on an adequate trephine core' },
+      action: 'Cellularity for age on an adequate core biopsy' },
 
     /* ET's "bone marrow examined (ET has no marrow waiver)" — the one criterion
        that asks for the specimen itself rather than for a finding on it. */
     { pattern: /bone marrow examined|marrow biopsy|trephine/i,
-      action: 'Trephine core biopsy — this entity has no marrow waiver' },
+      action: 'Core biopsy — this entity has no marrow waiver' },
 
     { pattern: /megakaryocyt/i,
       action: 'Megakaryocyte number and morphology on the core' },

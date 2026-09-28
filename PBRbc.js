@@ -309,14 +309,15 @@ const pbFinalBlocks = [pbRbcLines];
 
 /* One blank line between lineages, which is the original's `<br><br>` — its
    blocks were paragraphs and its report spaced them that way. Each block is a
-   paragraph of its own here, so the spacing is REPORT_PARAGRAPH's margin and
-   survives the clipboard, which a pair of <br>s in Epic does not. */
+   paragraph of its own here, AND a <br> between them: Epic strips
+   REPORT_PARAGRAPH's margin on paste, so the margin alone ran the blocks
+   together there (the same fix fillCoreSection and fillAspirateSection carry). */
 function fillPBFinal() {
     return pbFinalBlocks
         .reduce(function (out, block) { return out.concat(block()); }, [])
         .filter(Boolean)
         .map(function (text) { return `<p style="${REPORT_PARAGRAPH}">${text}</p>`; })
-        .join('');
+        .join('<br>');
 }
 
 registerReportSection({ id: 'pbFinal', fill: fillPBFinal });

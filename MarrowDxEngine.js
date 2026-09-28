@@ -192,7 +192,23 @@ function dxEvaluate(rule, f) {
        instruction: on a blank form, the family named by the workup IS the
        differential the pathologist asked for. Everything else still needs a
        finding for it. */
-    else if (!met.length && !expected.length && !forCase && !workupMatched) bucket = 'unassessed';
+    /* A MET SOFT CRITERION NO LONGER LIFTS ON ITS OWN. `!expected.length` was in
+       this test, and an `expects` clause met at `for: 0` — which is what every
+       ABSENCE is ("granulocytic dysplasia absent") — put its rule on screen for
+       every marrow lacking the finding: CML appeared at −3 on a normal staging
+       marrow. A met soft criterion that pays points is already in `forCase`; one
+       that pays none is, by its own weight, not evidence. */
+    /* AND ONE MET GATE AMONG UNANSWERED ONES IS NOT EVIDENCE EITHER. `met.length`
+       lifted a rule on ANY met gate, and the generic ones — "blasts below 20%",
+       "BCR::ABL1 not detected", "at least one minor criterion" — are met by most
+       marrows. CMML headlined a blank-but-for-a-differential case at 0 points,
+       with "The findings are consistent with CMML" and its monocytosis criterion
+       unanswered, because the blood blasts were under 20%. A rule is lifted by
+       positive case evidence, by its own workup, or by having EVERY gate met — the
+       last is what keeps "no morphologic evidence of a myeloid neoplasm", whose
+       gates are its whole content, on screen. */
+    else if (!forCase && !workupMatched &&
+        !(met.length && met.length === (rule.requires || []).length)) bucket = 'unassessed';
     else if (unknown.length) bucket = f.genetics.pending && dxNeedsGenetics(unknown) ? 'pending' : 'incomplete';
     else if (lacking.length) bucket = 'contested';
     else bucket = 'supported';
@@ -415,9 +431,15 @@ function dxRank(f) {
         if (DX_TIER[a.bucket] !== DX_TIER[b.bucket]) return DX_TIER[a.bucket] - DX_TIER[b.bucket];
         const d = dxRankScore(b) - dxRankScore(a);
         if (d) return d;
-        /* Ties break on table order, stated explicitly rather than left to sort
-           stability — Marrow.html already declares the script order load-bearing,
-           so the tiebreak may as well say which order it means. */
+        /* AT EQUAL SCORE THE COMMONER ENTITY FIRST, then table order. Table order
+           alone put every neoplasm ahead of the boundary outcomes, which load
+           last — so a tie between CCUS, ICUS and "no morphologic evidence of a
+           myeloid neoplasm" resolved to CCUS on an unsequenced marrow, and a tie
+           between prefibrotic PMF and a reactive marrow resolved to PMF. A tie
+           says the case does not separate them; the base rate is then the honest
+           tiebreak, and it is already declared on every rule. */
+        const p = b.prior - a.prior;
+        if (p) return p;
         return dxRules.indexOf(a.rule) - dxRules.indexOf(b.rule);
     });
 }

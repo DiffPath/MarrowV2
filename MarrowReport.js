@@ -112,6 +112,16 @@ const REPORT_TABLE = `width:600px; border-collapse:collapse; ${REPORT_TYPE}`;
 const REPORT_TABLE_NAME = "width:30%; border:1px solid black; padding-left:5px; vertical-align:top;";
 const REPORT_TABLE_VALUE = "width:70%; border:1px solid black; padding-left:5px; vertical-align:top;";
 
+/* The RESULT tables — the differential counts and the CBC — which are THE OLD
+   APP'S, byte for byte (../Marrow/BoneMarrow.html:773-846): a 440px fixed-layout
+   table over 220/75/145 columns, 10pt, black hairline borders, everything
+   left-aligned off a 5px pad. Here rather than in MarrowCounter.js because the
+   CBC table uses them too, and PB.html loads the CBC without the counter. */
+const COUNTER_TABLE_STYLE = 'width:440px; font-size:10pt; border-collapse: collapse; table-layout: fixed;';
+const COUNTER_TABLE_COLS = '<colgroup><col style="width:220px;"><col style="width:75px;"><col style="width:145px;"></colgroup>';
+const COUNTER_TH_STYLE = 'border: 1px solid black; text-align: left; padding-left: 5px;';
+const COUNTER_TD_STYLE = 'border: 1px solid black; padding-left: 5px;';
+
 
 /* Container shape (#<id>Container wrapping #<id>Div) matches the original app,
    whose copy buttons scrape whole containers. Built once, in registration

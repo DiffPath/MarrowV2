@@ -114,7 +114,7 @@ function dxMpnUClonality(f) {
 function dxPmfMinors(f) {
     return [
         ['anemia not attributable to a comorbid condition', f.cytopenia.anemia],
-        ['leucocytosis >=11 x10^9/L', f.counts.leukocytosis],
+        ['leukocytosis >=11 x10^9/L', f.counts.leukocytosis],
         ['palpable splenomegaly', f.clinical.splenomegaly],
         ['LDH above the reference range', f.clinical.ldhElevated]
     ];
@@ -302,20 +302,20 @@ dxRules.push(
            myeloid neoplasm instead. See the point-ladder note in MarrowDxKernel.js;
            dxLikelihoodAudit() warns if this creeps back.
 
-           The leukocytosis clause keeps its `for`, and the contrast is the point:
-           a neutrophilic leukocytosis is a POSITIVE finding, uncommon in the field
-           and near-universal in CML, so it discriminates in both directions. */
+           The leukocytosis clause has the same shape for a different reason: the
+           bare threshold is common in the reactive field, so only its absence
+           discriminates. */
         expects: [
-            /* +4, NOT +1, AND THE OLD +1 WAS THE SAME NUMBER THIS RULE PAID FOR
-               ANEMIA. Two things went wrong at once and they compounded: the
-               "always pay a small `for`" advice in MarrowDxKernel.js (now
-               corrected — it answered the wrong question), and a reading of this
-               chapter that took its one NEGATIVE sentence and left the positives.
-               A neutrophilic leukocytosis is an essential criterion of CML and is
-               rare in the field of myelodysplastic, boundary and acute candidates
-               this rule is ranked against. Both halves of the weight are therefore
-               large. */
-            ['peripheral blood neutrophilic leukocytosis', 4, -3, function (f) {
+            /* `for` 0, AND IT WAS +4. The +4 was priced against the
+               myelodysplastic, boundary and acute candidates — but a neutrophilic
+               leukocytosis of 11-25 is overwhelmingly REACTIVE, and the reactive
+               marrow is in this table as noNeoplasm. Against that field the bare
+               threshold has a likelihood ratio near one, and the +4 put CML at the
+               top of every infected marrow. What does discriminate is the MAGNITUDE
+               (the wbcMagnitude ladder, >= 25 upward, median ~80) and the immature
+               population (immatureGranIncreased), both in the registry. The
+               `against` stays: a normal count really is against. */
+            ['peripheral blood neutrophilic leukocytosis', 0, -3, function (f) {
                 return dxAllOf([f.counts.leukocytosis, f.counts.neutrophilia]);
             }],
             ['granulocytic dysplasia absent', 0, -3, function (f) {
@@ -351,16 +351,20 @@ dxRules.push(
                basophils scored nothing for the finding its chapter calls common.
                DX_BASOPHILIA_PCT is the kernel's conventional upper limit of normal,
                already justified there. Basophilia is rare in the field, so it is
-               worth more than its frequency in CML alone would suggest. */
-            ['absolute basophilia', 2,
-                function (f) { return dxAtLeast(f.counts.basophilPct, DX_BASOPHILIA_PCT); }],
+               worth more than its frequency in CML alone would suggest.
+
+               ABOVE the limit, not AT it: `>= 2` paid +2 to a basophil count sitting
+               on the top of the blood counter's own reference range ([0, 2]). */
+            ['basophils above the reference range (>2%)', 2, function (f) {
+                return f.counts.basophilPct === null ? null : f.counts.basophilPct > DX_BASOPHILIA_PCT;
+            }],
             /* A HIGH-RISK FEATURE, not a diagnostic one, and the distinction is the
                chapter's: ">= 20% basophils in the peripheral blood" is listed among
                the features that make this "chronic phase with high-risk features".
                It stacks with the clause above on purpose — marked basophilia is
                both commoner in CML than in anything else here AND a phase marker —
                and it drives the name through whoFor below. */
-            ['basophilia >=20% of leucocytes', 2, function (f) { return dxAtLeast(f.counts.basophilPct, 20); }],
+            ['basophilia >=20% of leukocytes', 2, function (f) { return dxAtLeast(f.counts.basophilPct, 20); }],
             /* Same sentence, other limb. Raised from 1: the threshold the app
                records is the CEL one (>= 1.5 x10^9/L), which is a high bar, so
                meeting it is a stronger statement than "eosinophilia" usually is —
@@ -368,17 +372,10 @@ dxRules.push(
                support and not an `expects`. */
             ['eosinophilia', 2, function (f) { return f.counts.eosinophilia; }],
             /* "NEUTROPHILS IN VARIOUS STAGES OF MATURATION, WITH PEAKS IN THE
-               PROPORTIONS OF MYELOCYTES AND SEGMENTED NEUTROPHILS." The single most
-               characteristic thing about a CML film after the raw count, and it had
-               no clause whatever. Circulating promyelocytes, myelocytes and
-               metamyelocytes are what the app records of it; the MYELOCYTE PEAK
-               specifically — the bulge that distinguishes CML's left shift from a
-               reactive one — is not a finding this app has, and inventing it from
-               the counter's percentages would be a threshold no source publishes.
-               So this scores the maturation spectrum and the chapter's own emphasis
-               on its shape is noted rather than guessed at. */
-            ['circulating immature granulocytes (maturation across all stages)', 3,
-                function (f) { return f.circulatingImmature; }],
+               PROPORTIONS OF MYELOCYTES AND SEGMENTED NEUTROPHILS." Scored in the
+               registry now (immatureGranIncreased, immatureGranFew, myelocytePeak),
+               by HOW MANY immature forms and in what shape. The local clause here
+               fired +3 on a single metamyelocyte. */
             ['palpable splenomegaly', 1, function (f) { return f.clinical.splenomegaly; }],
             /* "Megakaryocytes are increased in number in more than half of the
                cases, typically with altered morphology that includes small size and
@@ -401,9 +398,11 @@ dxRules.push(
             ['hypercellular for age', 1, function (f) { return f.cellularity.hyperForAge; }],
             /* "Marked granulocytic proliferation at all stages of differentiation"
                and "Erythroid precursors are typically decreased" — the two halves
-               of one picture, and together they are a good deal rarer in the field
-               than a hypercellular marrow is. Raised from 1. */
-            ['myeloid predominance', 2, function (f) {
+               of one picture, and together they are a good deal rarer in the
+               MYELODYSPLASTIC field than a hypercellular marrow is — but not in the
+               reactive one, where an infected or G-CSF marrow is myeloid-predominant
+               too. The chip says "myeloid", not "marked"; back to 1. */
+            ['myeloid predominance', 1, function (f) {
                 return f.cellularity.predominance === null ? null
                     : f.cellularity.predominance === 'myeloid';
             }],
@@ -417,7 +416,7 @@ dxRules.push(
                this chapter names as the mimic — which argues, and does not
                disqualify, because the chapter says in the same breath that the p190
                cases really do look like that. */
-            ['monocytes >=10% of leucocytes (the chronic myelomonocytic mimic)', -2,
+            ['monocytes >=10% of leukocytes (the chronic myelomonocytic mimic)', -2,
                 function (f) { return dxAtLeast(f.counts.monocytePct, 10); }]
         ],
         whoFor: function (f) {
@@ -597,11 +596,10 @@ dxRules.push(
                alone, and the old clause could not say so. */
             ['neutrophilia', 1, function (f) { return f.counts.neutrophilia; }],
             ['thrombocytosis', 1, function (f) { return f.counts.thrombocytosis; }],
-            /* "Neutrophilia with some LEFT SHIFT and rarely basophilia may be
-               present." A fifth of what the same finding is worth to CML, because
-               "some" is all the chapter claims — but it was worth nothing at all. */
-            ['circulating immature granulocytes (left shift)', 1,
-                function (f) { return f.circulatingImmature; }],
+            /* "Neutrophilia with some left shift" is no longer scored: it is as true
+               of every reactive marrow as of PV, and a clause firing on one
+               metamyelocyte was keeping PV on screen for cases with no blood count
+               at all. See dxLikelihood.immatureGranIncreased. */
             /* A JAK2 change that is not V617F is, in an erythrocytosis, most often
                exon 12 — and that variant's marrow shows ISOLATED ERYTHROID
                HYPERPLASIA rather than panmyelosis, with normal platelets and white
@@ -798,7 +796,13 @@ dxRules.push(
                 function (f) { return f.megakaryocytes.pmfLike; }],
             ['LDH above the reference range', -2, function (f) { return f.clinical.ldhElevated; }],
             ['palpable splenomegaly', -2, function (f) { return f.clinical.splenomegaly; }],
-            ['JAK2 allele burden above 50%', -2, function (f) { return dxAtLeast(f.drivers.jak2Vaf, 50); }]
+            ['JAK2 allele burden above 50%', -2, function (f) { return dxAtLeast(f.drivers.jak2Vaf, 50); }],
+            /* A minor criterion of prefibrotic PMF and not of ET, moved here from
+               the prePmf rule so it tilts the pair without paying prePmf +1 on
+               every reactive leucocytosis. −1, not −2: it is a single count and the
+               commonest of the four minors. */
+            ['leukocytosis >=11 x10^9/L (a prefibrotic PMF minor criterion)', -1,
+                function (f) { return f.counts.leukocytosis; }]
         ],
         /* "Any amount of erythrocytosis OR IRON DEFICIENCY (especially in the
            setting of the JAK2 p.V617F mutation) should raise the question of
@@ -836,16 +840,19 @@ dxRules.push(
             ['a myeloproliferative driver mutation', 4, function (f) { return f.drivers.anyDriver; }],
             ['pleomorphic, hypolobulated, densely clustered megakaryocytes', 3,
                 function (f) { return f.megakaryocytes.pmfLike; }],
-            ['increased age-adjusted cellularity', 3, function (f) { return f.cellularity.hyperForAge; }],
-            /* "The bone marrow in pre-PMF is hypercellular (UNLIKE MOST CASES OF
-               ESSENTIAL THROMBOCYTHAEMIA) and most often shows a significant
-               increase in myeloid-to-erythroid ratio (UNLIKE BOTH ET AND PV)."
-               The chapter's own differential-diagnosis paragraph, and the second
-               half had no clause at all — a discriminator named against two named
-               competitors is exactly what a support is for, and this app already
-               counts the M:E ratio. Worth as much as the cellularity beside it:
-               the chapter says it separates pre-PMF from one MORE entity. */
-            ['granulocytic proliferation with myeloid predominance', 3, function (f) {
+            /* +1 EACH, AND BOTH WERE +3. "The bone marrow in pre-PMF is
+               hypercellular (UNLIKE MOST CASES OF ESSENTIAL THROMBOCYTHAEMIA) and
+               most often shows a significant increase in myeloid-to-erythroid ratio
+               (UNLIKE BOTH ET AND PV)." Those are discriminators AGAINST ET AND PV,
+               and those two rules already carry them from their own side (ET's
+               normocellular +2 and predominance −2, PV's myeloid predominance −2).
+               Paid here at +3 they applied against the WHOLE field instead — where
+               a hypercellular, myeloid-predominant marrow is the ordinary reactive,
+               CML or CMML marrow — and prefibrotic PMF led infected marrows whose
+               megakaryocytes nobody had described. Its defining finding is the
+               megakaryocyte (pmfLike, +3 below); these two only tilt the pair. */
+            ['increased age-adjusted cellularity', 1, function (f) { return f.cellularity.hyperForAge; }],
+            ['granulocytic proliferation with myeloid predominance', 1, function (f) {
                 return f.cellularity.predominance === null ? null
                     : f.cellularity.predominance === 'myeloid';
             }],
@@ -853,8 +860,14 @@ dxRules.push(
             ['palpable splenomegaly', 2, function (f) { return f.clinical.splenomegaly; }],
             ['JAK2 allele burden above 50%', 2, function (f) { return dxAtLeast(f.drivers.jak2Vaf, 50); }],
             ['CALR type 1, which is enriched in PMF', 1, function (f) { return f.drivers.calrType1; }],
-            ['leucocytosis >=11 x10^9/L', 1, function (f) { return f.counts.leukocytosis; }],
-            ['anemia', 1, function (f) { return f.cytopenia.anemia; }],
+            /* LEUCOCYTOSIS AND ANEMIA ARE NO LONGER SCORED HERE. Both are minor
+               criteria, and both separate prefibrotic PMF from ET — but against
+               the whole field they are the commonest findings there are (a
+               reactive leucocytosis, an MDS or CCUS anemia), and at +1 each they
+               let this rule lead reactive marrows whose megakaryocytes nobody had
+               described. They now tilt the pair from ET's side, like the other
+               four published discriminators: ET carries anemia −1 in the
+               registry and leucocytosis −1 in its own supports. */
             ['age 60 or over', 1, function (f) { return dxAtLeast(f.age, 60); }],
             ['ET megakaryocyte pattern argues against', -2, function (f) { return f.megakaryocytes.etLike; }]
         ],
@@ -925,13 +938,13 @@ dxRules.push(
         who: 'Chronic neutrophilic leukemia',
         icc: null,
         requires: [
-            ['leucocytosis at the classification threshold', function (f) {
+            ['leukocytosis at the classification threshold', function (f) {
                 return dxAnyOf([
                     dxAtLeast(f.counts.wbc, DX_CNL_WBC_WHO),
                     dxAllOf([f.drivers.csf3r, dxAtLeast(f.counts.wbc, DX_CNL_WBC_ICC_CSF3R)])
                 ]);
             }],
-            ['segmented and band neutrophils >=80% of leucocytes', function (f) {
+            ['segmented and band neutrophils >=80% of leukocytes', function (f) {
                 return dxAtLeast(f.counts.neutrophilPct, 80);
             }],
             dxMpn.noBcrAbl

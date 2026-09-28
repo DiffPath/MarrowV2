@@ -275,11 +275,30 @@ function clearControls() {
    A value the control refuses (a select option that no longer exists, because
    the vocabulary changed under an old snapshot) leaves the control empty and
    reports NO change — otherwise the loop would spin forever trying to write it. */
+/* VOCABULARY KEYS THAT WERE RENAMED, old -> new, so a snapshot taken before the
+   rename still restores. Consulted only when the old value is REFUSED (and for a
+   control id that no longer exists), because a renamed key can stay valid in
+   other lists: `hypolobatedForms` is still the megakaryocyte word, and only the
+   neutrophil and myeloid lists moved to `hyposegmentedForms`. A descriptor's
+   qualifier controls carry its key in their ids, so the id is remapped too. */
+const CASE_RENAMED_VALUES = {
+    hypolobatedForms: 'hyposegmentedForms'
+};
+
+function caseRenamed(text) {
+    if (typeof text !== 'string') return text;
+    let out = text;
+    Object.keys(CASE_RENAMED_VALUES).forEach(function (oldKey) {
+        out = out.split(oldKey).join(CASE_RENAMED_VALUES[oldKey]);
+    });
+    return out;
+}
+
 function applyControls(controls) {
     let changed = false;
 
     Object.keys(controls).forEach(function (id) {
-        const el = document.getElementById(id);
+        const el = document.getElementById(id) || document.getElementById(caseRenamed(id));
         if (!el || !caseControlSaveable(el)) return;
 
         const saved = controls[id];
@@ -290,9 +309,10 @@ function applyControls(controls) {
             return;
         }
 
-        if (el.value === saved) return;
+        if (el.value === saved || el.value === caseRenamed(saved)) return;
         el.value = saved;
-        if (el.value === saved) changed = true;
+        if (el.value !== saved && typeof saved === 'string') el.value = caseRenamed(saved);
+        if (el.value === saved || el.value === caseRenamed(saved)) changed = true;
     });
 
     return changed;

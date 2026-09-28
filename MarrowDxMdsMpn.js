@@ -450,7 +450,7 @@ dxRules.push(
         icc: null,
         requires: [
             /* Essential criterion 1. Definitional — it is the entity's subject. */
-            ['persistent monocytosis ≥0.5 × 10⁹/L and ≥10% of leucocytes',
+            ['persistent monocytosis ≥0.5 × 10⁹/L and ≥10% of leukocytes',
                 function (f) { return f.counts.monocytosis; }],
             /* Essential criterion 2, and the AML boundary, which is the one kind of
                clause this engine always gates on. Both specimens, since the
@@ -540,13 +540,10 @@ dxRules.push(
             /* Anemia moved to dxLikelihood.anemia — see the note in MarrowDxMds.js
                where MDS-LB's clause went the same way. */
             /* "Circulating immature myeloid cells (promyelocytes, myelocytes, and
-               metamyelocytes) are SIGNIFICANTLY INCREASED in MP-CMML", and separately
-               "Immature myeloid cells tend to be present in the peripheral blood in
-               patients with MP-CMML." Two sentences, one of them emphatic; raised
-               from 1 to 2. A myelodysplastic or boundary film rarely carries
-               promyelocytes through metamyelocytes. */
-            ['circulating immature granulocytes', 2,
-                function (f) { return f.circulatingImmature; }],
+               metamyelocytes) are SIGNIFICANTLY INCREASED in MP-CMML." Scored in
+               the registry (dxLikelihood.immatureGranIncreased) at the >= 10% line
+               the classifications draw — "significantly" was being paid on a single
+               metamyelocyte. */
             /* "DETECTION OF AUER RODS IS RARE, and such a finding should first prompt
                a thorough molecular genetic evaluation to exclude AML." Scored
                nowhere, though in the field it is MDS-IB2's own promoting criterion

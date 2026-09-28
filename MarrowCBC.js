@@ -16,8 +16,8 @@
    ========================================================================= */
 
 /* Canonical order + units + display group. A line is a CBC result only if its
-   name is here. `group` splits the table into two side-by-side blocks, which
-   is both the clinical grouping and what keeps the block short. */
+   name is here. `group` splits the result into two tables, CBC and
+   Differential, which is the clinical grouping. */
 const cbcComponents = [
     { name: 'WBC',                            unit: 'K/uL',     group: 'cbc' },
     { name: 'RBC',                            unit: 'M/uL',     group: 'cbc' },
@@ -45,7 +45,7 @@ const cbcComponents = [
     { name: 'Absolute Immature Granulocytes', unit: 'K/uL',     group: 'diff' }
 ];
 
-/* Rendered left to right; a group with nothing parsed is omitted. */
+/* Rendered top to bottom; a group with nothing parsed is omitted. */
 const cbcGroups = [
     { key: 'cbc',  label: 'CBC' },
     { key: 'diff', label: 'Differential' }
@@ -96,14 +96,6 @@ function cbcPatientAge() {
     return cbcAge;
 }
 
-/* Collapse state must live here, NOT in the DOM: fillReport() replaces
-   #cbcDiv's innerHTML on every keystroke, so anything held in the markup is
-   discarded. Kept across re-parses on purpose — a collapse is the user's
-   choice and a new paste shouldn't silently undo it. One flag for the whole
-   area: clicking either table collapses/expands both together, so one click
-   frees the vertical space once the report starts filling in. */
-let cbcCollapsed = false;
-
 
 function parseCBC(raw) {
     const found = {};
@@ -144,55 +136,51 @@ function parseCBC(raw) {
 }
 
 
+/* THE CBC IS THE SAME TABLE AS THE DIFFERENTIAL COUNTS BELOW IT: the old app's
+   inline-styled 440px grid (COUNTER_TABLE_*, MarrowReport.js), caption cell,
+   Result, then a third column — Units here, where the counts have a reference
+   range. It used to be a screen-styled block (dark header bar, tinted H/L rows,
+   two tables side by side, a collapse button), which matched nothing else in
+   the report and lost all of it on the way into Epic.
+
+   An abnormal value keeps its analyser flag as a letter and is bolded — both
+   inline, so both survive the clipboard; the row tints did not. */
 function cbcRowHTML(r) {
     const high = /high/i.test(r.flag);
     const low = /low/i.test(r.flag);
-    const rowClass = high ? ' class="cbcRowHigh"' : low ? ' class="cbcRowLow"' : '';
-    const valueClass = high ? ' cbcHigh' : low ? ' cbcLow' : '';
-    const badge = high ? '<span class="cbcFlag">H</span>'
-                : low ? '<span class="cbcFlag">L</span>' : '';
+    const value = high ? `<b>${r.value} H</b>` : low ? `<b>${r.value} L</b>` : r.value;
 
-    return `<tr${rowClass}>
-        <td class="dataName">${r.name}</td>
-        <td class="dataValue${valueClass}">${r.value}${badge}</td>
-        <td class="dataUnit">${r.unit}</td>
+    return `<tr>
+        <td style="${COUNTER_TD_STYLE}">${r.name}</td>
+        <td style="${COUNTER_TD_STYLE}">${value}</td>
+        <td style="${COUNTER_TD_STYLE}">${r.unit}</td>
     </tr>`;
 }
 
-/* Each group renders as a table whose header row doubles as the toggle for
-   the whole CBC area: the collected date sits beside the group name (so a
-   CBC-only draw paired with an older differential is visible at a glance).
-   The tbody is hidden rather than dropped so aria-controls always points at a
-   real element and the header row keeps its fixed column widths. */
+/* One table per group, stacked, each with the trailing <br> the differential
+   tables carry — the blank line between it and whatever follows in a copied
+   report. The collected date goes in the caption, so a CBC-only draw paired
+   with an older differential is still visible per table. */
 function cbcGroupHTML(group) {
     const rows = cbcData.rows.filter(function (r) { return r.group === group.key; });
     if (rows.length === 0) return '';
 
-    const collapsed = cbcCollapsed;
-    const date = cbcData.collected
-        ? `<span class="cbcDate">${cbcData.collected}</span>`
-        : '';
-    const bodyId = `cbcBody_${group.key}`;
+    const caption = cbcData.collected ? `${group.label} (${cbcData.collected})` : group.label;
 
-    return `<div class="cbcGroup">
-        <table class="dataTable">
-            <thead>
-                <tr>
-                    <th class="dataGroupHead"><button type="button" class="dataToggle" aria-expanded="${!collapsed}" aria-controls="${bodyId}">
-                        <i class="fas fa-chevron-down dataChevron"></i><span class="dataCaption">${group.label}</span>${date}
-                    </button></th>
-                    <th class="dataValueHead">Result</th>
-                    <th class="dataUnitHead">Units</th>
-                </tr>
-            </thead>
-            <tbody id="${bodyId}"${collapsed ? ' hidden' : ''}>${rows.map(cbcRowHTML).join('')}</tbody>
-        </table>
-    </div>`;
+    return `<table style="${COUNTER_TABLE_STYLE}">
+            ${COUNTER_TABLE_COLS}
+            <tr>
+                <th style="${COUNTER_TH_STYLE}">${caption}</th>
+                <th style="${COUNTER_TH_STYLE}">Result</th>
+                <th style="${COUNTER_TH_STYLE}">Units</th>
+            </tr>
+            ${rows.map(cbcRowHTML).join('')}
+        </table><br>`;
 }
 
 function cbcTableHTML() {
     if (!cbcData || cbcData.rows.length === 0) return '';
-    return `<div class="cbcGrid">${cbcGroups.map(cbcGroupHTML).join('')}</div>`;
+    return cbcGroups.map(cbcGroupHTML).join('');
 }
 
 
@@ -253,15 +241,13 @@ registerCaseState({
         if (!cbcData) return null;
         return {
             collected: SAVE_CBC_COLLECTED ? cbcData.collected : null,
-            rows: cbcData.rows,
-            collapsed: cbcCollapsed
+            rows: cbcData.rows
         };
     },
     restore: function (saved) {
         cbcData = saved && saved.rows
             ? { collected: saved.collected || null, rows: saved.rows }
             : null;
-        cbcCollapsed = !!(saved && saved.collapsed);
         // Deliberately no cbcParsed event: the tabs that listen for one autofill
         // their forms from it, and a restored case already holds the answers
         // those autofills produced — including any the user overrode since.
@@ -281,16 +267,5 @@ document.getElementById('pbCBC')?.addEventListener('input', function () {
     cbcData = parseCBC(this.value);
     cbcAge = parseAge(this.value);   // before cbcParsed, so the core sees fresh age
     document.dispatchEvent(new CustomEvent('cbcParsed'));
-    fillReport();
-});
-
-/* Delegated from #rightPanelFinal, which is static markup: the tables are
-   destroyed and rebuilt by every fillReport(), so a listener bound directly
-   to them would not survive. A click anywhere on either table toggles the
-   whole area; the header buttons inside bubble into the same handler,
-   existing only to make the toggle keyboard- and screen-reader-operable. */
-document.getElementById('rightPanelFinal')?.addEventListener('click', function (e) {
-    if (!e.target.closest('.cbcGroup')) return;
-    cbcCollapsed = !cbcCollapsed;
     fillReport();
 });

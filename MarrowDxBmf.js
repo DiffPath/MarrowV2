@@ -33,6 +33,49 @@
    slide.
 
    ---------------------------------------------------------------------------
+   THE LITERATURE THESE RULES WERE READ AGAINST (2026-09), in place of a box.
+   Full texts read, not abstracts; the reference topics in MarrowRefData.js cite
+   the same set.
+
+     Aplastic anemia   Kulasekararaj A, et al. BSH guideline. Br J Haematol.
+                       2024;204(3):784-804 — the definition, the diagnostic
+                       counts, Camitta as modified (reticulocytes < 60 automated),
+                       Table 3 (marrow), Table 4 (differentials), Table 5 (the
+                       hypoplastic-MDS hg-score).
+                       DeZern AE, Churpek JE. Blood Adv. 2021;5(12):2660-2671 —
+                       the US workup, the cytogenetic and somatic-mutation
+                       findings that do NOT indicate MDS, the ≤ 40 inherited
+                       screen.
+                       Young NS. Aplastic anemia. N Engl J Med.
+                       2018;379(17):1643-1656 (PDF supplied by the author) —
+                       spliceosome and multi-gene clones, ASXL1/DNMT3A, chromosome
+                       7 as clonal evolution, CD34, associations.
+                       Bono E, et al. Leukemia. 2019;33(10):2495-2505 (PDF
+                       supplied by the author) — the h-score and hg-score with
+                       their cutoff of 2, dysplasia compatible with AA, the AA
+                       cohort's blast range.
+     PRCA              Balasubramanian SK, et al. Haematologica.
+                       2018;103(2):221-230 (Cleveland Clinic, 62 cases) — the
+                       reticulocyte definition and the cause frequencies.
+     Agranulocytosis   Curtis BR. Hematology Am Soc Hematol Educ Program.
+                       2017;2017(1):187-193 (US; PDF supplied by the author) —
+                       the < 0.5 definition, the US drug list, onset and
+                       recovery timing, Table 1 (causes of neutropenia).
+                       Andrès E, et al. J Clin Med. 2019;8(9):1351 — drug
+                       imputability, the marrow as a predictor of recovery.
+     AAMT              Case literature only (Jabbari-Zadeh F, et al. Case Rep
+                       Med. 2026) — no consensus criteria and no megakaryocyte
+                       threshold exist, which the topic says.
+
+   Each clause below that came from one of them says so. What they changed:
+   the diagnostic count thresholds and splenomegaly (new), the 25-50%
+   cellularity route to severe disease (was read as "not severe"), the
+   findings that argue for hypoplastic MDS by the hg-score, the lesions that
+   occur in AA and must not tilt the pair (del(13q), trisomy 8, BCOR/BCORL1,
+   PIGA), and PRCA's other-cytopenia exclusion, which deleted every
+   T-LGL-associated case — the second commonest cause.
+
+   ---------------------------------------------------------------------------
    WHAT THE MARROW CAN AND CANNOT SAY HERE
 
    Can:  cellularity for age, which lineages are present and in what proportion
@@ -154,6 +197,14 @@ const dxBmfExcludeClonal = ['a genetic abnormality defining a myeloid neoplasm h
             f.genetics.tp53MultiHit, f.drivers.bcrAbl]) === true;
     }];
 
+/* A named somatic mutation, three-valued: present by name is true whatever the
+   study status; absent is false only once the panel has resulted. */
+function dxBmfGene(f, pattern) {
+    const genes = f.genetics.somaticGenes || [];
+    if (genes.some(function (g) { return pattern.test(g); })) return true;
+    return f.genetics.ngsStatus === 'resulted' ? false : null;
+}
+
 /* Every rule in this family ends here. These are diagnoses of exclusion in the
    strict sense — the marrow shows an absence, and what caused the absence is a
    clinical question — so no comment may close without saying so. */
@@ -161,14 +212,37 @@ const DX_BMF_CORRELATE = 'Correlation with the clinical history, including drugs
     'infection, is recommended.';
 
 
-/* CAMITTA'S SEVERITY CRITERIA, and the limb this app cannot read.
+/* THE DIAGNOSTIC COUNTS, which are NOT the MDS cytopenia thresholds the gate
+   uses. BSH 2024: "To diagnose AA, there must be at least two of" hemoglobin
+   < 10 g/dL, platelets < 50 ×10⁹/L, neutrophils < 1.5 ×10⁹/L. Counted the way
+   dxBmfCytopenias counts: a case that could still reach two is null. */
+function dxAaDiagnosticCounts(f) {
+    const limbs = [
+        dxBelow(f.counts.hgb, 10),
+        dxBelow(f.counts.plt, 50),
+        dxBelow(f.counts.anc, 1.5)
+    ];
+    const yes = limbs.filter(function (v) { return v === true; }).length;
+    const unknown = limbs.filter(function (v) { return v === null; }).length;
+    if (yes >= 2) return true;
+    if (yes + unknown < 2) return false;
+    return null;
+}
 
-       Severe:       marrow cellularity < 25%, with at least TWO of
+/* CAMITTA'S SEVERITY CRITERIA, as modified, and the limbs this app cannot read.
+
+       Severe:       marrow cellularity < 25% (or 25-50% with < 30% residual
+                     hematopoietic cells), with at least TWO of
                        neutrophils   < 0.5 ×10⁹/L
                        platelets     < 20 ×10⁹/L
-                       reticulocytes < 20 ×10⁹/L (or < 1% corrected)
+                       reticulocytes < 60 ×10⁹/L (automated count)
        Very severe:  the same, with neutrophils < 0.2 ×10⁹/L
        Non-severe:   everything else.
+
+   The reticulocyte limb was written here as "< 20 ×10⁹/L (or < 1% corrected)",
+   Camitta's original manual-count figures. BSH 2024 and DeZern 2021 both give
+   the automated < 60, and say why: an automated count reads higher than the
+   manual counts the 1975 criteria were set on.
 
    THE RETICULOCYTE LIMB IS UNRECORDED, so it is carried as a permanent `null`
    and the count is done the way dxBmfCytopenias does it — which turns out to
@@ -191,7 +265,26 @@ const DX_BMF_CORRELATE = 'Correlation with the clinical history, including drugs
    percentage was typed, a MARKEDLY hypocellular chip answers it: that is the
    pathologist's own statement of the same fact, and reading the chip in place
    of a number nobody entered is what cellularity.hypoForAge already does one
-   file over. A mildly hypocellular chip does not answer it and leaves it null. */
+   file over. A mildly hypocellular chip does not answer it and leaves it null.
+
+   THE 25-50% ROUTE IS NULL, NOT FALSE. It qualifies when fewer than 30% of the
+   residual cells are hematopoietic, and this app records no residual fraction;
+   so a 35% marrow is genuinely unanswered, where it used to read as definitely
+   not severe. dxMarkedlyHypocellular stays the plain < 25% test, because the
+   registry uses it for a different question (does the marrow explain the
+   cytopenia) where the residual-cell route does not apply. */
+function dxBmfSeverityCellularity(f) {
+    const pct = f.cellularity.pct;
+    if (pct !== null) return pct < 25 ? true : (pct <= 50 ? null : false);
+    return dxMarkedlyHypocellular(f);
+}
+
+function dxMarkedlyHypocellular(f) {
+    return f.cellularity.pct !== null ? f.cellularity.pct < 25
+        : (f.cellularity.quality === 'hypocellular' && f.cellularity.severity === 'markedly'
+            ? true : null);
+}
+
 function dxBmfSeverity(f) {
     const anc = f.counts.anc;
     const plt = f.counts.plt;
@@ -204,9 +297,7 @@ function dxBmfSeverity(f) {
     const unknown = limbs.filter(function (v) { return v === null; }).length;
     const twoOfThree = yes >= 2 ? true : (yes + unknown < 2 ? false : null);
 
-    const hypo = f.cellularity.pct !== null ? f.cellularity.pct < 25
-        : (f.cellularity.quality === 'hypocellular' && f.cellularity.severity === 'markedly'
-            ? true : null);
+    const hypo = dxBmfSeverityCellularity(f);
 
     const met = [];
     if (limbs[0] === true) met.push(`neutrophils ${anc} ×10⁹/L`);
@@ -219,7 +310,10 @@ function dxBmfSeverity(f) {
         met: met,
         /* The one case where naming the missing test is worth a sentence: a
            single limb met, so the reticulocyte count is the deciding one. */
-        reticWouldDecide: twoOfThree === null && yes >= 1
+        reticWouldDecide: twoOfThree === null && yes >= 1,
+        /* The counts reach severe and only the 25-50% cellularity route is
+           open — the residual hematopoietic fraction decides it. */
+        residualWouldDecide: twoOfThree === true && hypo === null && f.cellularity.pct !== null
     };
 }
 
@@ -312,7 +406,20 @@ dxRules.push(
             dxGate.lowBlasts
         ],
         excludes: [
-            dxBmfExcludeDysplasia,
+            /* MEGAKARYOCYTIC DYSPLASIA ONLY, and it was granulocytic or
+               megakaryocytic (dxBmfExcludeDysplasia, which the three
+               single-lineage rules still use). Bono 2019 — 136 AA and 278 hMDS
+               read blind by two hematopathologists — found "erythroid dysplasia,
+               as well as mild to moderate myeloid dysplasia" in a hypocellular
+               marrow "a frequent finding yet compatible with a diagnosis of AA";
+               dysmegakaryopoiesis and SEVERE dysgranulopoiesis were the specific
+               ones. This app does not record the severity of dysgranulopoiesis,
+               so granulocytic dysplasia moves to `expects` below: it argues hard
+               and leaves hypoplastic MDS to lead, without deleting the candidate
+               on a finding the literature says it can show. */
+            ['megakaryocytic dysplasia is present, which is specific for MDS', function (f) {
+                return f.dysplasia.megakaryocytic.atLeast10;
+            }],
             dxBmfExcludeFibrosis,
             /* A DEMONSTRATED CLONAL LESION ENDS THIS DIAGNOSIS, and unlike the
                fibrosis clause this one is deliberately left three-valued. The
@@ -327,7 +434,19 @@ dxRules.push(
             /* All three lineages, which is what the entity is: a marrow that
                has stopped rather than one lineage that has. Against is small
                because two-lineage disease is common enough to be the gate. */
-            ['pancytopenia', 2, -1, function (f) { return dxBmfCytopenias(f, 3); }]
+            ['pancytopenia', 2, -1, function (f) { return dxBmfCytopenias(f, 3); }],
+            /* THE DIAGNOSTIC COUNTS (dxAaDiagnosticCounts; BSH 2024). Soft rather
+               than a gate: the gate's "two cytopenias" is at the MDS thresholds,
+               and an early case can sit between the two. Small `for` — the
+               hypoplastic MDS it competes with often reaches these counts too —
+               and a large `against`, because two mild cytopenias with a
+               hypocellular marrow is not what the definition describes. */
+            ['at least two of hemoglobin <10 g/dL, platelets <50 ×10⁹/L, neutrophils <1.5 ×10⁹/L',
+                1, -3, dxAaDiagnosticCounts],
+            /* See the exclusion above. An absence, so `for` 0. */
+            ['no granulocytic dysplasia', 0, -3, function (f) {
+                return dxNot(f.dysplasia.myeloid.atLeast10);
+            }]
         ],
         supports: [
             /* Camitta's cellularity limb, which is a tighter number than the
@@ -336,6 +455,17 @@ dxRules.push(
                stated at it: the midpoint of a typed range is not a measurement. */
             ['marrow cellularity below 25%', 2, function (f) {
                 return dxBelow(f.cellularity.pct, 25);
+            }],
+            /* CAMITTA'S COUNT LIMBS AS EVIDENCE, not only as a grade. A neutrophil
+               count below 0.5 or platelets below 20 is what severe aplastic anemia
+               is defined on, and it is far outside what the idiopathic and clonal
+               cytopenias this rule competes with usually show — THAT comparison is
+               clinical judgement rather than a published frequency, which is why
+               this is +2 and not the +4 of a defining criterion. Without it a
+               35%-cellular marrow at 66 with neutrophils of 0.3 ranked ICUS and
+               CCUS above aplastic anemia on their per-cytopenia weights. */
+            ['neutrophils <0.5 or platelets <20 ×10⁹/L (the severe-disease counts)', 2, function (f) {
+                return dxAnyOf([dxBelow(f.counts.anc, 0.5), dxBelow(f.counts.plt, 20)]);
             }],
             /* THE ONE MORPHOLOGIC FINDING WHO-HAEM5 NAMES FOR THIS ENTITY, and
                it names it in exactly the comparison that matters: "The main
@@ -362,6 +492,83 @@ dxRules.push(
                rungs are in the order their chapter puts the entities in. */
             ['younger than the usual age for a hypoplastic MDS', 1, function (f) {
                 return dxBelow(f.age, 40);
+            }],
+            /* BSH 2024, Table 4: "Additional features, such as splenomegaly, make
+               AA very unlikely." A named exclusion-level statement from the
+               guideline, held as a large weight rather than a gate because the
+               spleen is examined clinically and the chip is the pathologist's
+               record of somebody else's finding. */
+            ['palpable splenomegaly, which makes aplastic anemia very unlikely', -3, function (f) {
+                return f.clinical.splenomegaly;
+            }],
+            /* THE hg-SCORE (Bono 2019, Tables 3-4; BSH 2024 Table 5) — the
+               findings it scores TOWARD hypoplastic MDS, stated here as the
+               matching evidence against aplastic anemia. Blasts of 5% or more
+               already fail the gate.
+
+               3-4%, NOT 2-4%, and the source disagrees with itself: Bono's text,
+               its specificity analysis and its h-score table all say 3-4%, its
+               hg-score table prints 2-4%, and BSH copied the latter. Its own AA
+               cohort had blasts of 0-3%, so the 2% rung penalized real aplastic
+               anemia. The narrower band is the one the specificity was shown for. */
+            ['marrow blasts 3-4% (a hypoplastic MDS finding)', -2, function (f) {
+                return dxAllOf([dxAtLeast(f.blasts.marrow, 3), dxBelow(f.blasts.marrow, 5)]);
+            }],
+            ['ring sideroblasts ≥15% (a hypoplastic MDS finding)', -2, function (f) {
+                return dxAtLeast(f.ringSideroblasts.pct, 15);
+            }],
+            ['ring sideroblasts 5-14% (a hypoplastic MDS finding)', -1, function (f) {
+                return dxAllOf([dxAtLeast(f.ringSideroblasts.pct, 5), dxBelow(f.ringSideroblasts.pct, 15)]);
+            }],
+            /* LESIONS THAT OCCUR IN AA AND MUST NOT TILT THE PAIR. hypoplastic MDS
+               scores +1 for trisomy 8 and the registry pays the MDS family +2
+               for BCOR (an ICC myelodysplasia-related gene). Both guidelines say
+               these are seen in aplastic anemia: del(13q), trisomy 8 and 6p LOH
+               "are not considered adverse or indicative of MDS (in the absence
+               of dysplasia)" (DeZern 2021), and BCOR/BCORL1 mutations have no
+               discriminating power between the two (≈5% of MDS, 4-10% of AA).
+               PIGA is the PNH lesion, which favors AA outright. Matched weights,
+               so the finding stops deciding a comparison it does not decide.
+
+               TRISOMY 8 ONLY. del(13q) was in this clause and came out when Bono
+               2019 was read: its hg-score gives 2 points to a cytogenetic
+               abnormality presumptive of MDS by WHO criteria, and −13/del(13q) is
+               on that list — while BSH and DeZern say del(13q) occurs in AA. With
+               the sources in conflict it is scored by neither side here. */
+            ['trisomy 8, which occurs in aplastic anemia', 1, function (f) {
+                return dxAbn(f, 'trisomy8');
+            }],
+            /* SPLIT IN TWO BY WHAT EACH IS FOR (Young, NEJM 2018, read after the
+               first pass). PIGA and BCORL1 are recurrent in AA and are paid by
+               nothing on the MDS side, so they favor AA outright. BCOR and ASXL1
+               are ICC myelodysplasia-related genes, so hypoplastic MDS is paid +2
+               for them by the registry — and Young: "The finding of a DNMT3A- or
+               ASXL1-mutated clone does not alter the diagnosis of aplastic
+               anemia." That clause is a match and nothing more; DNMT3A is left
+               out of it because nothing pays hypoplastic MDS for DNMT3A. */
+            ['PIGA or BCORL1 mutation, recurrent in aplastic anemia', 2, function (f) {
+                return dxBmfGene(f, /^(PIGA|BCORL1)$/i);
+            }],
+            ['BCOR or ASXL1 mutation, which does not alter the diagnosis of aplastic anemia', 2,
+                function (f) { return dxBmfGene(f, /^(BCOR|ASXL1)$/i); }],
+            /* "Spliceosome gene mutations and multiple mutated genes are
+               characteristic of MDS but not of aplastic anemia" (Young 2018).
+               Against, not excluding: the same review adds that hypoplastic MDS
+               itself shares aplastic anemia's genomic pattern. */
+            ['a spliceosome gene mutation (characteristic of MDS)', -2, function (f) {
+                return dxAnyOf([f.genetics.sf3b1, f.genetics.otherSpliceosome.present]);
+            }],
+            ['two or more mutated genes (characteristic of MDS)', -2, function (f) {
+                const genes = f.genetics.somaticGenes || [];
+                if (genes.length >= 2) return true;
+                return f.genetics.ngsStatus === 'resulted' ? false : null;
+            }],
+            /* Clonal evolution to MDS/AML "usually characterized by aneuploidy,
+               especially loss of all or a portion of chromosome 7" (Young 2018).
+               Not an exclusion: BSH 2024 notes monosomy 7 "can also be seen in AA"
+               in adults. */
+            ['−7 or del(7q) (the usual lesion of clonal evolution to MDS)', -2, function (f) {
+                return f.genetics.minus7;
             }]
         ],
         comment: function (f, ctx) {
@@ -410,20 +617,27 @@ dxRules.push(
             /* THE MISSING TEST, NAMED ONLY WHERE IT WOULD CHANGE SOMETHING: the
                comment has already assigned a severity or said the counts do not
                reach one; this fires on the middle case alone. */
+            /* WHICH limb is open decides the sentence. The generic one used to fire
+               whenever the grade was null, so a 35% marrow with neutrophils of 0.3
+               was told it needed the neutrophil count. */
             const severity = dxBmfSeverity(f);
             if (severity.state === null) {
-                notes.push(severity.reticWouldDecide
-                    ? 'Severity grading requires the reticulocyte count.'
-                    : 'Severity grading requires the neutrophil, platelet and reticulocyte counts.');
+                if (severity.residualWouldDecide) {
+                    notes.push('Severity grading requires the proportion of residual hematopoietic cells.');
+                } else if (severity.reticWouldDecide) {
+                    notes.push('Severity grading requires the reticulocyte count.');
+                } else if (f.counts.anc === null || f.counts.plt === null) {
+                    notes.push('Severity grading requires the neutrophil, platelet and reticulocyte counts.');
+                }
             }
 
             /* PNH: the flow cytometric clone is not recorded by this app, so this
                can only ever be a recommendation. */
             notes.push('Flow cytometry for a PNH clone is recommended.');
 
-            /* Inherited marrow failure presents in adulthood more often than its
-               reputation suggests, telomere biology disorders in particular. */
-            if (f.age !== null && f.age < 40) {
+            /* "40 years and younger" (DeZern 2021), where an inherited cause is
+               found in 5-15% of adults and over 25% of children; it was `< 40`. */
+            if (f.age !== null && f.age <= 40) {
                 notes.push('An inherited marrow failure syndrome should be excluded, including ' +
                     'chromosome breakage and telomere length testing.');
             }
@@ -432,19 +646,28 @@ dxRules.push(
         /* The pathologist's half: the competitor and how it is separated, the
            adequacy question, and what the app does not know. */
         check: function (f) {
-            const notes = ['Hypoplastic MDS is separated by granulocytic or megakaryocytic ' +
-                'dysplasia and by cytogenetics; dyserythropoiesis occurs in aplastic anemia and ' +
-                'does not distinguish them. FISH for MDS abnormalities helps if the karyotype fails.'];
+            const notes = ['Hypoplastic MDS is separated by dysmegakaryopoiesis, severe ' +
+                'dysgranulopoiesis and cytogenetics; dyserythropoiesis and mild to moderate ' +
+                'dysgranulopoiesis occur in aplastic anemia. An hg-score of 2 or more favors MDS. FISH ' +
+                'for MDS abnormalities helps if the karyotype fails.'];
+            if (f.dysplasia.myeloid.atLeast10 === true) {
+                notes.push('Granulocytic dysplasia is recorded: if severe, hypoplastic MDS is favored.');
+            }
             if (f.cellularity.severity === 'markedly') {
                 notes.push('At this cellularity the two may be indistinguishable, and the aspirate ' +
                     'may be too sparse to assess dysplasia.');
             }
             if (f.age === null) {
                 notes.push('No age is recorded: exclude an inherited marrow failure syndrome in a ' +
-                    'younger patient.');
+                    'patient 40 or younger.');
             }
-            notes.push('Confirm the core is adequate; a short, crushed or subcortical core ' +
-                'underestimates cellularity.');
+            if (dxBmfSeverity(f).residualWouldDecide) {
+                notes.push('At 25-50% cellularity, severe disease requires fewer than 30% residual ' +
+                    'hematopoietic cells.');
+            }
+            notes.push('Monocytopenia should prompt exclusion of hairy cell leukemia and GATA2 deficiency.');
+            notes.push('Confirm the core is adequate (at least 1.5 cm); a short, crushed or subcortical ' +
+                'core underestimates cellularity.');
             return notes.join(' ');
         }
     },
@@ -472,28 +695,45 @@ dxRules.push(
             dxGate.lowBlasts
         ],
         excludes: [
-            /* PURE, which is the first word of the name. A neutropenia or a
-               thrombocytopenia beside it makes this a two-lineage failure, and
-               the candidate for that is aplastic anemia. */
-            ['another cytopenia is present, so the aplasia is not confined to the erythroid line',
-                function (f) { return dxAnyOf([f.cytopenia.neutropenia, f.cytopenia.thrombocytopenia]); }],
             dxBmfExcludeDysplasia,
             dxBmfExcludeFibrosis,
             dxBmfExcludeClonal
         ],
         expects: [
+            /* PURE, BUT NOT A GATE. This was an exclusion — "another cytopenia is
+               present" — and it deleted the second commonest cause outright: T-LGL
+               leukemia, 22% of the Cleveland Clinic series (Balasubramanian 2018),
+               which brings its own neutropenia. A neutropenic erythroid aplasia is
+               the T-LGL presentation, not a reason to drop the candidate; it
+               argues, and the caution names the cause. Thrombocytopenia argues
+               the same way, towards an evolving aplastic anemia ("aPRCA may also
+               be a forerunner of acquired aplastic anemia"). */
+            ['no other cytopenia', 0, -1, function (f) {
+                return dxNot(dxAnyOf([f.cytopenia.neutropenia, f.cytopenia.thrombocytopenia]));
+            }],
             /* THE OTHER HALF OF "PURE", asked of the marrow rather than of the
                blood. A large `against`: an aplasia that has taken the
                granulocytic or megakaryocytic line with it is not this entity,
-               and the marrow says so before the counts do. */
-            ['granulocytic and megakaryocytic lines preserved', 2, -3, function (f) {
+               and the marrow says so before the counts do.
+
+               `for` 0 HERE AND ON BOTH SIBLINGS, and all three were +2: "preserved"
+               is the absence of a reduction, true of nearly every marrow in the
+               table, so it paid a rare aplasia two points on every normal marrow
+               and kept it on screen. The kernel's absence rule; the whole weight
+               is the `against`. */
+            ['granulocytic and megakaryocytic lines preserved', 0, -3, function (f) {
                 return dxNot(dxAnyOf([f.lineages.granulocytic.reduced,
                     f.lineages.megakaryocytic.decreased]));
             }],
             /* Normocytic normochromic is the described anemia. Macrocytosis is
                not an exclusion — it points at MDS and at the deficiency mimics,
-               which is what the small negative says. */
-            ['a normocytic anemia', 1, -1, function (f) {
+               which is what the small negative says.
+
+               `for` 0, AND IT WAS +1 UNDER A LABEL ITS PREDICATE DID NOT TEST: "a
+               normocytic anemia" read only the MCV chip, so every normocytic
+               patient paid this rule a point, anemic or not. Normocytosis is the
+               default state of a red cell count; only its absence informs. */
+            ['normocytic red cells', 0, -1, function (f) {
                 return dxNot(dxAnyOf([f.counts.macrocytic, f.counts.microcytic]));
             }]
         ],
@@ -521,6 +761,30 @@ dxRules.push(
             }],
             ['a normocellular marrow', 1, function (f) {
                 return f.cellularity.quality === 'normocellular' ? true : null;
+            }],
+            /* T-LGL leukemia is 22% of acquired PRCA (Balasubramanian 2018), and
+               an increased marrow lymphocyte population is how it shows on the
+               slide. Commoner here than in the idiopathic and clonal cytopenias
+               this rule is ranked against, hence a point; not more, because a
+               lymphocyte-rich emptied marrow is also what aplastic anemia looks
+               like, which the other-cytopenia clause already separates. */
+            ['increased marrow lymphocytes (T-LGL leukemia in 22% of PRCA)', 1, function (f) {
+                return f.lineages.lymphocytes.increased;
+            }],
+            /* Means 2016: "If present, ring sideroblasts favor a myelodysplastic
+               syndrome, as would marked hypercellularity" — primary PRCA has
+               normal cellularity and normal myeloid and megakaryocytic maturation.
+               The erythroid paucity makes rings hard to find, so any recorded
+               ring sideroblasts count; a hypercellular marrow argues less than a
+               MARKED one, which the chip's severity says. */
+            ['ring sideroblasts, which favor MDS', -2, function (f) {
+                if (f.ringSideroblasts.state === 'present') return true;
+                if (dxAtLeast(f.ringSideroblasts.pct, 5) === true) return true;
+                return f.ringSideroblasts.state === 'absent' ? false : null;
+            }],
+            ['marked hypercellularity, which favors MDS', -2, function (f) {
+                return dxAllOf([f.cellularity.hyperForAge, f.cellularity.severity === 'markedly' ? true
+                    : (f.cellularity.severity ? false : null)]);
             }]
         ],
         comment: function (f, ctx) {
@@ -547,13 +811,31 @@ dxRules.push(
             /* THE CAUSES ARE THE WHOLE OF THE WORKUP, and none is recorded here.
                A marrow lymphocytosis beside an erythroid aplasia is the T-LGL
                presentation, the one cause the app can point at. */
-            const lgl = f.lineages.lymphocytes.increased === true
-                ? 'flow cytometry and TCR gene rearrangement studies for the increased lymphocytes'
-                : 'flow cytometry and TCR gene rearrangement studies for T-cell large granular ' +
-                  'lymphocytic leukemia';
-            const notes = [`Evaluation for an underlying cause is recommended, including parvovirus ` +
-                `B19 PCR, imaging for thymoma, ${lgl}, and cytogenetics to exclude MDS; drugs and ` +
-                `autoimmune disease should also be considered.`];
+            /* The causes in the order the Cleveland Clinic series found them:
+               T-LGL leukemia 22%, thymoma 15%, parvovirus B19 6%, then the B-cell
+               dyscrasias and hypogammaglobulinemia, which is what the protein
+               studies are for. A neutropenia beside the aplasia, or increased
+               marrow lymphocytes, puts T-LGL first by name. */
+            const lglFirst = f.lineages.lymphocytes.increased === true || f.cytopenia.neutropenia === true;
+            const lgl = 'flow cytometry and TCR gene rearrangement studies for T-cell large granular ' +
+                'lymphocytic leukemia';
+            const notes = [lglFirst
+                ? 'The findings raise T-cell large granular lymphocytic leukemia; flow cytometry and TCR ' +
+                  'gene rearrangement studies are recommended, with parvovirus B19 PCR, chest CT for ' +
+                  'thymoma, serum protein electrophoresis with immunoglobulin levels, and cytogenetics ' +
+                  'to exclude MDS.'
+                : `Evaluation for an underlying cause is recommended, including parvovirus B19 PCR, ` +
+                  `chest CT for thymoma, ${lgl}, serum protein electrophoresis with immunoglobulin ` +
+                  'levels, and cytogenetics to exclude MDS; drugs and autoimmune disease should also ' +
+                  'be considered.'];
+            /* "Abnormal cytogenetics in the setting of a characteristic marrow for
+               PRCA indicates the myelodysplastic variant of PRCA" (Means 2016),
+               which is treated as MDS — so it is said in the report, not left on
+               the card. */
+            if (f.genetics.abnormalities.length) {
+                notes.push('The abnormal karyotype indicates the myelodysplastic variant of pure red ' +
+                    'cell aplasia.');
+            }
             if (f.age !== null && f.age < 5) {
                 notes.push('In a young child, Diamond-Blackfan anemia and transient ' +
                     'erythroblastopenia of childhood should be considered.');
@@ -561,8 +843,11 @@ dxRules.push(
             return notes.join(' ');
         },
         check: function () {
-            return 'Look for giant proerythroblasts with intranuclear inclusions (parvovirus). ' +
-                'Reticulocytopenia is required and is not recorded here.';
+            return 'Look for giant pronormoblasts with vacuolated cytoplasm and pseudopodia ' +
+                '(suggestive of parvovirus B19, not diagnostic). A few proerythroblasts or basophilic ' +
+                'erythroblasts, up to 5%, are compatible. Reticulocytopenia (below 10 ×10⁹/L, or 1%) ' +
+                'is required and is not recorded here; question the diagnosis above that. Clonal ' +
+                'lymphocytes point to an associated lymphoproliferative disorder.';
         }
     },
 
@@ -590,7 +875,7 @@ dxRules.push(
             dxBmfExcludeClonal
         ],
         expects: [
-            ['erythroid and granulocytic lines preserved', 2, -3, function (f) {
+            ['erythroid and granulocytic lines preserved', 0, -3, function (f) {
                 return dxNot(dxAnyOf([f.lineages.erythroid.reduced,
                     f.lineages.granulocytic.reduced]));
             }]
@@ -639,6 +924,13 @@ dxRules.push(
                     'thrombocytopenia with absent radii should be considered.');
             }
             return notes.join(' ');
+        },
+        /* The case literature's own two points: there is no count to grade
+           against, and the entity can be the first stage of aplastic anemia
+           (Jabbari-Zadeh 2026, with a PNH clone, as in AA). */
+        check: function () {
+            return 'No megakaryocyte count threshold is established. AAMT can evolve to aplastic ' +
+                'anemia; a PNH clone may be present, and follow-up counts are warranted.';
         }
     },
 
@@ -656,13 +948,14 @@ dxRules.push(
                either an absent granulocytic series or one arrested at the
                promyelocyte — the second of which looks like a PRESERVED early
                series with nothing beyond it, so a rule that asked only for
-               reduction would miss the commoner picture. Kleene's OR: the left
-               shift is true-or-null (nothing asserts full maturation), so it can
-               only ever rescue the criterion, never fail it. */
+               reduction would miss the commoner picture. Kleene's OR, so the
+               arrest limb can rescue the criterion but not fail it on its own.
+               The arrest is a MARKED shift to immaturity only — a slight one is
+               the ordinary reactive marrow (findingLineages). */
             ['granulocytic precursors markedly reduced, or maturation arrested', function (f) {
                 return dxAnyOf([f.lineages.granulocytic.absent,
                     f.lineages.granulocytic.markedlyDecreased,
-                    f.lineages.granulocytic.leftShift]);
+                    f.lineages.granulocytic.maturationArrest]);
             }],
             dxGate.lowBlasts
         ],
@@ -675,15 +968,20 @@ dxRules.push(
             dxBmfExcludeClonal
         ],
         expects: [
-            ['erythroid and megakaryocytic lines preserved', 2, -3, function (f) {
+            ['erythroid and megakaryocytic lines preserved', 0, -3, function (f) {
                 return dxNot(dxAnyOf([f.lineages.erythroid.reduced,
                     f.lineages.megakaryocytic.decreased]));
             }],
-            /* The count that makes the word mean what it says. Agranulocytosis
-               is conventionally an ANC below 0.5, where the cytopenia gate above
-               is satisfied at 1.8 — so this is the difference between a
-               neutropenia and this entity, and it carries a real weight. */
-            ['neutrophils below 0.5 ×10⁹/L', 3, -3, function (f) {
+            /* The count that makes the word mean what it says, where the cytopenia
+               gate above is satisfied at 1.8 — so this is the difference between a
+               neutropenia and this entity, and it carries a real weight.
+
+               < 0.5, THE US SOURCE'S BOUND. Curtis (ASH Education Program 2017):
+               "severe neutropenia, or agranulocytosis (< 0.5 ×10⁹ neutrophils/L)".
+               Andrès 2019 writes ≤ 0.5, and this was briefly ≤ on that reading;
+               the template is US-based (CLAUDE.md), so Curtis decides the one
+               count on which they differ. */
+            ['neutrophils <0.5 ×10⁹/L', 3, -3, function (f) {
                 return dxBelow(f.counts.anc, 0.5);
             }]
         ],
@@ -695,7 +993,7 @@ dxRules.push(
                an arrested series and an absent one are one finding seen at two
                points, and a marrow shows one or the other, never both. */
             ['granulocytic maturation arrested at an early stage', 3, function (f) {
-                return f.lineages.granulocytic.leftShift;
+                return f.lineages.granulocytic.maturationArrest;
             }],
             ['granulocytic precursors markedly reduced', 3, function (f) {
                 return dxAnyOf([f.lineages.granulocytic.absent,
@@ -703,6 +1001,12 @@ dxRules.push(
             }],
             ['a normocellular marrow', 1, function (f) {
                 return f.cellularity.quality === 'normocellular' ? true : null;
+            }],
+            /* Hypersplenism is one of the three main differentials of an adult
+               severe neutropenia named by Andrès 2019, beside sepsis and a
+               marrow neoplasm. A palpable spleen points there instead. */
+            ['palpable splenomegaly (consider hypersplenism)', -1, function (f) {
+                return f.clinical.splenomegaly;
             }]
         ],
         comment: function (f, ctx) {
@@ -710,7 +1014,7 @@ dxRules.push(
             if (ctx.mode === 'addendum') {
                 parts.push(DX_ADDENDUM_LEAD);
             }
-            parts.push(f.lineages.granulocytic.leftShift === true
+            parts.push(f.lineages.granulocytic.maturationArrest === true
                 ? 'Granulocytic maturation is arrested, with preserved early forms and few or no ' +
                   'maturing neutrophils.'
                 : 'Granulocytic precursors are markedly reduced.');
@@ -719,18 +1023,43 @@ dxRules.push(
                 'agranulocytosis.');
             return parts.filter(Boolean).join(' ');
         },
+        /* THE DRUG LIST IS CURTIS'S (US; ASH Education Program 2017), with
+           chemotherapy off it: chemotherapy neutropenia is the expected effect of
+           a cytotoxic drug, not the idiosyncratic reaction this entity is. Drugs
+           cause two-thirds to three-quarters of cases with neutrophils < 0.5.
+           Levamisole-adulterated cocaine is the US-specific entry — neutropenia
+           in up to 61% of those exposed — and neither the old list nor Andrès's
+           European one named it. Metamizole (dipyrone), top of the European
+           lists, is not marketed in the US and is left to the reference topic. */
         caution: function (f) {
-            const notes = ['Review of the medication history (antithyroid drugs, clozapine, ' +
-                'sulfonamides, antiepileptics, chemotherapy) is recommended.'];
-            if (f.lineages.granulocytic.leftShift === true) {
+            const notes = ['Review of the medication history is recommended, particularly ' +
+                'antithyroid drugs, clozapine, sulfasalazine, trimethoprim-sulfamethoxazole, beta-lactam ' +
+                'antibiotics and vancomycin, and exposure to levamisole-adulterated cocaine.'];
+            if (f.lineages.granulocytic.maturationArrest === true) {
                 notes.push('If the promyelocytes are atypical or hypergranular, PML::RARA testing ' +
                     'is recommended to exclude acute promyelocytic leukemia.');
             }
             return notes.join(' ');
         },
-        check: function () {
-            return 'Also consider T-cell large granular lymphocytic leukemia, autoimmune ' +
-                'neutropenia, benign ethnic neutropenia and MDS.';
+        /* The marrow as a predictor of recovery (Julia et al, cited by Andrès
+           2019) is the pathologist's to know and the clinician's to be told;
+           it stays on the card, where the comment rule puts prognosis. */
+        check: function (f) {
+            const notes = [];
+            if (f.lineages.granulocytic.maturationArrest === true) {
+                notes.push('With maturation arrest, neutrophil recovery usually follows within 2-7 ' +
+                    'days of stopping the drug.');
+            } else if (dxAnyOf([f.lineages.granulocytic.absent,
+                f.lineages.granulocytic.markedlyDecreased]) === true) {
+                notes.push('With absent granulocytic precursors, recovery is unlikely before 14 days.');
+            }
+            /* Curtis 2017, Table 1, for the causes a marrow reader can still
+               act on; onset timing is his too. */
+            notes.push('Onset is usually 1-6 months after first exposure, and rapid on re-exposure.');
+            notes.push('Also consider sepsis and viral infection, vitamin B12 or copper deficiency, ' +
+                'hypersplenism, T-cell large granular lymphocytic leukemia, autoimmune neutropenia, ' +
+                'benign ethnic neutropenia and, in an older patient, MDS or acute leukemia.');
+            return notes.join(' ');
         }
     }
 );

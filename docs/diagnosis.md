@@ -370,6 +370,17 @@ plus **`unassessed`** — a candidate with nothing met and nothing scored. Witho
 suggested MDS-5q: every requirement unknown, so "pending", which sorted to the top. A candidate with
 nothing *for* it is the rule table reciting itself, not a suggestion.
 
+**What lifts a candidate out of `unassessed`: positive case points, its own workup, or EVERY gate
+met.** Not one met gate among unanswered ones, and not a met soft criterion worth 0. Both used to
+count, and both are met by most marrows: "blasts below 20%" put CMML at the top of a case with no
+monocyte count, at 0 points, with "The findings are consistent with CMML"; and "granulocytic
+dysplasia absent" (an absence, so `for` 0) put CML on screen for every non-dysplastic marrow. The
+all-gates-met limb is what keeps `noNeoplasm`, whose two gates are its whole content, visible.
+
+**Equal scores break on the prior, then table order.** Table order alone put every neoplasm ahead of
+the boundary rules, which load last, so a tie resolved to CCUS on an unsequenced marrow and to
+prefibrotic PMF over a reactive one.
+
 **`pending` and `incomplete` rank TOGETHER, by score.** They are two reasons for the same thing — not
 confirmed — and the difference between them is about *wording*, not likelihood. Ranking pending above
 incomplete let MDS-5q (score 3, nothing met, karyotype outstanding) sit above MDS-LB (score 6).

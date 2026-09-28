@@ -941,233 +941,6 @@ input[type="checkbox"].chipInput:indeterminate + .chip {
     user-select: none;
 }
 
-/* --- Report data table (shared) ------------------------------------------ */
-
-/* The report-side table shape, shared by every collapsible result block: the
-   CBC/auto-differential pair and the manual differential counter, with the
-   aspirate differential to follow. Name / value / unit in three columns under
-   a dark header row whose first cell doubles as the collapse toggle.
-
-   The split from the .cbc* rules below falls on a real seam: everything here
-   is "a table of results", everything there is CBC-specific (its two-up grid,
-   the collected date, the H/L abnormal flags — a differential has no H/L).
-
-   All styling lives on .dataTable. The WRAPPER class is deliberately NOT
-   shared: each consumer keeps its own (.cbcGroup, .counterGroup), because
-   that is what the delegated collapse handlers key on. Sharing it would make
-   every block's handler toggle every other block. */
-
-/* Collapse/expand toggle, living inside the table's dark header cell. A real
-   <button> so the toggle is keyboard- and screen-reader-operable; clicks
-   anywhere else on the table reach the same delegated handler. Styled back
-   down to plain header text. */
-.dataToggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 0;
-    background: none;
-    border: none;
-    font-family: inherit;
-    text-align: left;
-    color: inherit;
-    cursor: pointer;
-}
-
-.dataToggle:hover .dataCaption {
-    text-decoration: underline;
-}
-
-.dataToggle:hover .dataChevron {
-    color: #FFFFFF;
-}
-
-.dataToggle:focus-visible {
-    outline: 2px solid #0075FF;
-    outline-offset: 2px;
-}
-
-.dataChevron {
-    font-size: 10px;
-    width: 10px;
-    color: #A9B6C3;
-    transition: transform 0.15s ease, color 0.15s ease;
-}
-
-/* Points down when open, right when closed. */
-.dataToggle[aria-expanded="false"] .dataChevron {
-    transform: rotate(-90deg);
-}
-
-.dataCaption {
-    font-weight: bold;
-    font-size: 11px;
-}
-
-/* table-layout: fixed + the percentage widths on the value/unit headers below
-   give side-by-side tables identical column widths whenever their wrappers are
-   equally wide. The whole table is a click target for collapse/expand, hence
-   the pointer. */
-/* Square, not rounded — every result block, CBC and differential alike. These
-   are tables of numbers being read against each other, and a square corner is
-   what lets two of them sit edge to edge and read as one grid. (The rounding
-   needed `overflow: hidden` to clip the header's corners; with no radius there
-   is nothing to clip, so both go.) The chips and tiles on the input side keep
-   their radius: those are things you press, and these are not. */
-.dataTable {
-    table-layout: fixed;
-    border-collapse: collapse;
-    width: 100%;
-    font-size: 12px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
-    cursor: pointer;
-}
-
-/* The block name doubles as the first column's header, saving a row. */
-.dataTable th {
-    background-color: #2c3c4e;
-    color: #FFFFFF;
-    font-size: 11px;
-    font-weight: bold;
-    text-align: left;
-    padding: 5px 8px;
-    white-space: nowrap;
-}
-
-/* The first column is not sized for the row names — it is sized for the BLOCK
-   HEADER sitting in it, which is the longest thing in every one of these
-   tables. "Differential 03/14/2026 09:12" and "Manual Differential (1000
-   cells)" both run past 200px; the longest row name ("Absolute Immature
-   Granulocytes") is about the same; and none of it wraps, because th and .dataName
-   are nowrap under `table-layout: fixed` — so a first column that is too narrow
-   does not reflow, it spills or ellipsizes.
-
-   Which leaves 20% each for the other two, and that is plenty: the values here
-   are "11.4 H" and "45.0%", and the units "K/uL" and "34 - 73%". The old 27%
-   split gave the widest column to the narrowest content.
-
-   Percentages rather than pixels, so two tables sharing a row match each
-   other — and so the manual differential below them matches both. */
-.dataValueHead,
-.dataUnitHead {
-    width: 20%;
-}
-
-/* Belt and braces: UA tbody[hidden] should hide on its own, but keep the
-   collapse working even if a display rule is ever added for tbody. */
-.dataTable tbody[hidden] {
-    display: none;
-}
-
-.dataTable td {
-    padding: 3px 8px;
-    border-bottom: 1px solid #EDF1F4;
-    white-space: nowrap;
-}
-
-/* Fixed layout means the name column no longer sizes to its content; ellipsis
-   instead of clipping if the panel gets too narrow for the longest names. */
-.dataName {
-    color: #2c3c4e;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-/* Left-aligned like everything else; tabular figures so digits still line up
-   down the column. */
-.dataValue {
-    font-variant-numeric: tabular-nums;
-    font-weight: bold;
-    color: #2c3c4e;
-}
-
-.dataUnit {
-    color: #7A8794;
-    font-size: 11px;
-}
-
-/* --- CBC table (CBC-specific) -------------------------------------------- */
-
-/* Collected date, shown beside each group name so a mismatched draw (e.g. a
-   newer CBC without a differential) is visible per table. */
-.cbcDate {
-    font-weight: normal;
-    font-size: 10px;
-    color: #C9D4DE;
-}
-
-/* The report's result blocks share one width and one gutter, declared here
-   because the manual differential is sized FROM them: it sits under the
-   automated differential and has to be a column of the same grid, not a slab of
-   its own width. See .counterGroup. */
-:root {
-    --reportBlock: 780px;
-    --reportGap: 14px;
-}
-
-/* The two groups (CBC | Differential) sit side by side: halves the block's
-   height and spends width the report panel has spare. Wraps back to stacked
-   if the panel gets narrow.
-
-   The margin-bottom is the on-screen gap between the CBC block and the
-   differential count tables that follow it. It sits HERE, not on the tables:
-   they are report output copied verbatim (their spacing is the trailing <br>
-   the old app used), where this block is screen chrome and free to carry
-   layout. */
-.cbcGrid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--reportGap);
-    align-items: flex-start;
-    max-width: var(--reportBlock);
-    margin-bottom: var(--reportGap);
-}
-
-/* Also the hook the CBC collapse handler keys on — see the wrapper note above. */
-.cbcGroup {
-    flex: 1 1 300px;
-    min-width: 0;
-}
-
-/* Abnormal rows are tinted end to end and carry a colored leading edge, so an
-   elevated/decreased value is findable without reading any of them. Applied to
-   the cells rather than the row: cell backgrounds paint over row backgrounds,
-   so this can't be undercut by any row-level rule added later.
-
-   Color is never the only cue — the H/L letter survives grayscale and
-   color-vision deficiency. */
-.dataTable tr.cbcRowHigh td {
-    background-color: #FCEBE9;
-}
-
-.dataTable tr.cbcRowLow td {
-    background-color: #E9F0FC;
-}
-
-/* inset shadow rather than border-left: no 3px layout shift on the cell. */
-.dataTable tr.cbcRowHigh td:first-child {
-    box-shadow: inset 3px 0 0 #C0392B;
-}
-
-.dataTable tr.cbcRowLow td:first-child {
-    box-shadow: inset 3px 0 0 #1F6FEB;
-}
-
-.dataValue.cbcHigh {
-    color: #C0392B;
-}
-
-.dataValue.cbcLow {
-    color: #1F6FEB;
-}
-
-.cbcFlag {
-    display: inline-block;
-    min-width: 9px;
-    margin-left: 5px;
-    font-size: 10px;
-}
-
 /* --- Differential counter ------------------------------------------------ */
 
 /* Built for one posture: eye at the microscope, hand on the keyboard. The
@@ -1458,11 +1231,10 @@ input[type="checkbox"].chipInput:indeterminate + .chip {
 }
 
 
-/* Report side: the differential tables carry NO class. They are the old app's
-   tables, inline-styled end to end (COUNTER_TABLE_* in MarrowCounter.js), so
-   they copy into Epic/Word exactly as they render. The .counterGroup /
-   .counterMeta / .counterTotal rules that used to dress them left with them;
-   .dataTable and the collapse rules above stay for the CBC block. */
+/* Report side: the differential and CBC tables carry NO class. They are the old
+   app's tables, inline-styled end to end (COUNTER_TABLE_* in MarrowReport.js), so
+   they copy into Epic/Word exactly as they render. The .counterGroup and .dataTable
+   rules that used to dress them on screen are gone with them. */
 
 /* --- Counter settings ---------------------------------------------------- */
 
@@ -3017,10 +2789,9 @@ label + label {
    whole trade — the table gives up per-candidate prose to buy per-column
    comparison, which is what a differential is read for.
 
-   It borrows the .dataTable header (the dark bar, 11px caps) so the two tables
-   in this app look like one family, and takes almost nothing else from it:
-   .dataTable is `white-space: nowrap`, sized for numbers that must not wrap,
-   where every cell here is a list of clinical prose that must. */
+   Its dark header bar (11px caps) came from the old on-screen CBC table, now
+   gone; unlike that table its cells wrap, because every cell here is a list of
+   clinical prose. */
 /* THE AXIS HEADING, shown only when a case has candidates on both — myeloid and
    lymphoid are two questions rather than two ends of one ranking (see dxAxis),
    and two unlabelled tables in a column would read as one list broken in half.
@@ -3070,7 +2841,7 @@ label + label {
 }
 
 /* The bucket colour, as an inset shadow rather than a border-left — the
-   .dataTable precedent, and for its reason: a 3px border on one cell shifts the
+   old CBC table's precedent, and for its reason: a 3px border on one cell shifts the
    row's text where a shadow does not. */
 .dxRow--supported  td:first-child { box-shadow: inset 3px 0 0 #3a9d5d; }
 .dxRow--pending    td:first-child { box-shadow: inset 3px 0 0 #0075FF; }
@@ -3618,9 +3389,8 @@ label + label {
 
 /* --- Tables -------------------------------------------------------------- */
 
-/* NOT .dataTable. That class is the report-side collapsible result block: fixed
-   layout, a dark header row whose first cell is a collapse toggle, name/value/
-   unit columns. A reference table has none of those — it is two or three prose
+/* Not a result table. Those are fixed layout with name/value/unit columns. A
+   reference table has none of that — it is two or three prose
    columns of unequal natural width, it never collapses, and forcing it through a
    fixed layout would set "Diffuse and dense increase in reticulin with extensive
    intersections" in a column sized for "MF-2".
@@ -3677,6 +3447,22 @@ label + label {
 
 .refTable tr:last-child td {
     border-bottom: none;
+}
+
+/* A wide grid of short values — the cellularity tables, nine columns of
+   "61-75%". The values must not break (a range split over two lines reads as
+   two numbers), so they are nowrap and the HEADERS wrap instead, on tighter
+   padding, which is what fits nine columns in the panel without a scrollbar. */
+.refTableCompact th {
+    white-space: normal;
+    letter-spacing: 0;
+    padding: 5px 6px;
+    vertical-align: bottom;
+}
+
+.refTableCompact td {
+    white-space: nowrap;
+    padding: 5px 6px;
 }
 
 /* --- Cross-references ---------------------------------------------------- */

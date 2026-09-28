@@ -19,6 +19,62 @@ The mitigation is `MarrowDxPcn.js`'s: **gate only on what a marrow can show, and
 else in the caution.** Every one of these is a clinical diagnosis of exclusion, and the app is
 holding a slide.
 
+## Read against the literature (2026-09)
+
+With no box to paste, the family was read against the full texts of its standard references
+instead: the BSH adult aplastic anemia guideline (Kulasekararaj 2024) and DeZern & Churpek's US
+diagnostic review (*Blood Adv* 2021) for aplastic anemia; the Cleveland Clinic series
+(Balasubramanian, *Haematologica* 2018) for PRCA; Andrès 2019 (*J Clin Med*) for agranulocytosis;
+case literature only for AAMT, which has no consensus criteria. The header of `MarrowDxBmf.js`
+lists them, the four reference topics cite them, and it went the way pasted boxes always have:
+
+- **The reticulocyte limb was Camitta's 1975 manual figure** (< 20 ×10⁹/L or < 1%); both sources
+  give the automated < 60.
+- **The 25-50% cellularity route to severe disease was read as "not severe".** It qualifies with
+  < 30% residual hematopoietic cells, which the app cannot see, so it is now `null`
+  (`dxBmfSeverityCellularity`), and the caution names which limb is open.
+- **The diagnostic counts were missing** (two of Hb < 10, platelets < 50, ANC < 1.5) — softer than
+  a gate, since the gate is at the MDS thresholds.
+- **Splenomegaly** ("makes AA very unlikely"), **blasts 2-4%** and **ring sideroblasts** (the
+  hg-score's hypoplastic-MDS findings) now argue against aplastic anemia.
+- **Findings seen in AA stopped tilting the pair toward hypoplastic MDS**: del(13q), trisomy 8 and
+  *BCOR/BCORL1*/*PIGA* now carry matching AA weights.
+- **PRCA's "another cytopenia" exclusion deleted the second commonest cause** — T-LGL, 22%,
+  neutropenic by nature. It is a soft criterion now, and the caution leads with T-LGL when the
+  picture fits.
+- **Agranulocytosis's drug list included chemotherapy**, which is not the idiosyncratic reaction
+  the entity is.
+
+Two author-supplied PDFs followed (`Documents/Bone Marrow Template Publications`): Young's
+*NEJM* review, which added the spliceosome, multi-gene and chromosome 7 weights and the
+*ASXL1* match; and **Bono 2019**, the source of the hg-score, which corrected three things:
+
+- **The hg-score table was incomplete** as transcribed from BSH: it omits the karyotype (2) and
+  mutation-pattern (1) rows. The cutoff (≥ 2 consistent with a myeloid neoplasm; 0-1, withhold
+  that diagnosis) is now printed.
+- **Granulocytic dysplasia no longer excludes aplastic anemia.** Bono found mild to moderate
+  dysgranulopoiesis compatible with AA in a hypocellular marrow; only dysmegakaryopoiesis and
+  *severe* dysgranulopoiesis were specific. The app records no dysplasia severity, so it is a −3
+  soft criterion and hypoplastic MDS ranks beside it. **This is a deliberate WHO-vs-evidence
+  choice**: WHO-HAEM5 would call the same marrow hypoplastic MDS on its dysplasia criterion.
+- **The blast penalty starts at 3%, not 2%.** Bono's own tables disagree (3-4% in the text and
+  h-score, 2-4% in the hg-score table, which BSH copied); its AA cohort had blasts of 0-3%.
+  del(13q) left the AA neutralizer for the same kind of reason: WHO-presumptive for MDS and scored
+  by Bono, reported in AA by BSH and DeZern.
+
+**Means 2016** (*Blood*, PRCA; also in that folder) then sourced the `LINEAGE_ABSENT_PCT` of 1%
+("< 1% erythroblasts on the marrow differential count", with early forms allowed to 5%) and added
+its MDS pointers to the PRCA rule: ring sideroblasts (−2), marked hypercellularity (−2), and an
+abnormal karyotype, which it calls the myelodysplastic variant of PRCA and which the caution now
+states. The workup names chest CT for thymoma, as the source does.
+
+**Curtis 2017** (ASH Education Program, US) became agranulocytosis's primary source: the
+definition is ANC **< 0.5** (Andrès writes ≤ 0.5; the US source decides), and the report's drug
+list is Curtis's — antithyroid drugs, clozapine, sulfasalazine, TMP-SMX, beta-lactams, vancomycin,
+and **levamisole-adulterated cocaine**, which no earlier list had. Metamizole, top of the European
+lists but not marketed in the US, stays on the reference topic only. Onset (1-6 months after first
+exposure) and the extra differentials (B12 or copper deficiency, viral infection) went on the card.
+
 ## One pasted source does speak to aplastic anemia, from the other side
 
 `docs/who/mds-h-and-mds-ib.md` — the hypoplastic MDS chapter — describes aplastic anemia because
@@ -100,11 +156,16 @@ nor `cellularity` can say.
   difference decides whether agranulocytosis is visible at all: that tag also carries eosinophils,
   basophils, monocytes and conditionally the blasts, every one of which is preserved in the entity
   whose whole finding is that the neutrophil series is gone.
-- **`granulocytic.leftShift` is three-valued, and it had to be.** `findingAuerRods()` is
+- **`granulocytic.maturationArrest` is three-valued, and it had to be.** `findingAuerRods()` is
   true-or-null because nothing on that row asserts the negative; this row has an Unremarkable stop
   chip, so a granulocytic line called unremarkable is a real `false`. Without that limb Kleene's OR
   keeps the agranulocytosis marrow gate permanently `null`, and the entity is offered on every
   isolated neutropenia there is.
+- **Only a MARKED shift to immaturity is an arrest.** It was `leftShift`, true for any shift, so a
+  slight reactive left shift met the agranulocytosis marrow gate on any neutropenic patient and the
+  comment printed "Granulocytic maturation is arrested…". The descriptor's degree now decides:
+  marked is `true`, slight or mild is `false`, unqualified (and the core's degree-less
+  "left-shifted myeloid") is `null`.
 
 ## Two weights the vignettes found, and one they took away
 

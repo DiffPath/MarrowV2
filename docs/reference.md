@@ -156,6 +156,15 @@ Currently flagged: **only `rbc-morphology`** — the photomicrograph confirmatio
 on a pathologist's eyes rather than a paste (see the atlas section). Every criteria topic is
 now source-backed on the WHO side, the ICC side, or both.
 
+**The Bone marrow failure section is the exception to the WHO/ICC shape** (aplastic anemia,
+PRCA, AAMT, agranulocytosis). Neither classification covers a non-neoplasm, so each box is
+titled "Diagnostic criteria" (aplastic anemia adds "Severity (modified Camitta)" and the hg-score
+table), there is no ICC block, and the criteria are read from the full-text literature named in
+each topic's `//` comment and cited with `refCite`. Unflagged for that reason: they were read
+against sources, not written from memory. The texts were fetched, not pasted by the author, and
+are not kept in `docs/`; pasting them there would give this section the same provenance the
+WHO topics have.
+
 **Do not clear a flag without pasting the source and reading the topic against it.**
 Clearing it is the same act as correcting a rule and carries the same standard.
 

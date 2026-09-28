@@ -588,18 +588,9 @@ function counterAllocate(cells, tally, denominator, target) {
 }
 
 
-/* ----------------------------------------------------------------------------
-   The report-side table's styles — THE OLD APP'S, byte for byte
-   (../Marrow/BoneMarrow.html:773-846): a 440px fixed-layout table over
-   220/75/145 columns, 10pt, black hairline borders, everything left-aligned
-   off a 5px pad. INLINE for the same reason as MarrowReport.js's Word styles —
-   a stylesheet does not survive the clipboard, and this table must land in
-   Epic/Word looking exactly as it does on screen.
--------------------------------------------------------------------------- */
-const COUNTER_TABLE_STYLE = 'width:440px; font-size:10pt; border-collapse: collapse; table-layout: fixed;';
-const COUNTER_TABLE_COLS = '<colgroup><col style="width:220px;"><col style="width:75px;"><col style="width:145px;"></colgroup>';
-const COUNTER_TH_STYLE = 'border: 1px solid black; text-align: left; padding-left: 5px;';
-const COUNTER_TD_STYLE = 'border: 1px solid black; padding-left: 5px;';
+/* The report-side table's styles (COUNTER_TABLE_*) live in MarrowReport.js,
+   shared with the CBC table: the old app's, byte for byte, and INLINE because a
+   stylesheet does not survive the clipboard. */
 
 
 /* ----------------------------------------------------------------------------

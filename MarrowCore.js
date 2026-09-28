@@ -376,9 +376,23 @@ function coreCellBand(age) {
     return age < 20 ? [45, 85] : age < 40 ? [40, 70] : age < 60 ? [35, 65] : [30, 60];
 }
 
-/* Which chips a result implies, as {value, grade}. */
-function coreCellDerive(a, b, c, age) {
-    const method = getSetting('coreCellCalc', coreCellMethods[0]);
+/* The expected normal cellularity a POINT method grades against, or null for
+   the strict method, which has a band instead. Its own function so the
+   reference section's cellularity tables print the same number the autofill
+   uses (see coreCellDerive for what each method means). */
+function coreCellExpected(age, method) {
+    if (method === "100 minus patient's age") return 100 - age;
+    if (method === 'Hybrid') {
+        const band = coreCellBand(age);
+        return ((100 - age) + (band[0] + band[1]) / 2) / 2;
+    }
+    return null;
+}
+
+/* Which chips a result implies, as {value, grade}. `method` defaults to the
+   setting; the reference tables pass each method in turn. */
+function coreCellDerive(a, b, c, age, method) {
+    method = method || getSetting('coreCellCalc', coreCellMethods[0]);
 
     /* Two POINT methods share one grading ladder, differing only in the expected
        normal cellularity the entered percentage is graded against:
@@ -392,11 +406,7 @@ function coreCellDerive(a, b, c, age) {
        the rule says 30% and the evidence mean is 45%, so the hybrid expects
        ~37.5% — between the two, which is the whole point of "an average". */
     if (method === "100 minus patient's age" || method === 'Hybrid') {
-        let expected = 100 - age;
-        if (method === 'Hybrid') {
-            const band = coreCellBand(age);
-            expected = (expected + (band[0] + band[1]) / 2) / 2;
-        }
+        const expected = coreCellExpected(age, method);
 
         const x = expected - a, y = expected - b, z = expected - c;
         const mHypo = coreCellSetting('coreCellMarkedHypo', '30');

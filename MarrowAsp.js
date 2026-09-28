@@ -215,7 +215,7 @@ const aspDescriptorGroups = {
        findingAuerRods() also reads from this group. */
     aspErythDesc:    ['nuclearBudding', 'internuclearBridging', 'nuclearContourIrregularity', 'multinucleation',
                       'megaloblastoid', 'karyorrhexis', 'blastVacuolated', 'shiftToImmaturity'],
-    aspMyeloidDesc:  ['hypogranularForms', 'monolobatedForms', 'hypolobatedForms', 'pseudoPelgerHuet',
+    aspMyeloidDesc:  ['hypogranularForms', 'monolobatedForms', 'hyposegmentedForms', 'pseudoPelgerHuet',
                       'hypersegmentedForms', 'pseudoChediakHigashi', 'smallSize', 'blastAuerRods', 'shiftToImmaturity'],
     aspLymphDesc:    ['lymphNoAtypical', 'smallMature', 'smallMatureAndLargeGranular', 'predominantlyLargeGranular',
                       'polymorphous', 'reactive', 'predominantlyCllLike', 'subsetCllLike', 'marginalZoneLike', 'hairyCellLike'],
@@ -760,7 +760,13 @@ function fillAspirateSection() {
     const heading = asp && touch ? 'Bone Marrow Aspirate/Touch Preparation'
         : asp ? 'Bone Marrow Aspirate'
         : 'Touch Preparation';
-    return `<p style="${REPORT_HEADING}"><b>${heading}</b></p>` + asp + touch;
+
+    /* A BLANK LINE BETWEEN THE TWO SPECIMENS, in the markup: Epic strips the
+       paragraphs' 8pt margin on paste, and the copy joiner only separates
+       sections, not paragraphs inside one. fillCoreSection() already does this
+       for the core and the clot; this pair was missed. */
+    const between = asp && touch ? '<br>' : '';
+    return `<p style="${REPORT_HEADING}"><b>${heading}</b></p>` + asp + between + touch;
 }
 
 

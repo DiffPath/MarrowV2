@@ -61,10 +61,10 @@ const descriptorQualifiers = {
                group and its group clears it
 
    ONE TABLE FOR EVERY TAB, keyed by descriptor rather than by group — the
-   original's shape, and it earns itself: `hypolobatedForms` is a single
-   descriptor offered to neutrophils, myeloid precursors AND megakaryocytes, and
-   keyed by group that would be three entries free to drift into three different
-   sentences. The aspirate's lymphocyte list is the blood one entire; its myeloid
+   original's shape, and it earns itself: `hyposegmentedForms` is a single
+   descriptor offered to neutrophils in blood AND myeloid precursors in the
+   marrow, and keyed by group that would be two entries free to drift into two
+   different sentences. The aspirate's lymphocyte list is the blood one entire; its myeloid
    list shares four of its five with the neutrophil list.
 
    A group is a CHOICE OF KEYS, not a copy of the words, which is what lets those
@@ -103,6 +103,12 @@ const descriptorVocabulary = {
 
     // --- Neutrophils (neutrophilList) ---------------------------------------
     hypogranularForms:   { label: 'Hypogranular forms',   text: 'hypogranular forms',   qual: 'quant' },
+    /* SEGMENTS FOR NEUTROPHILS, LOBES FOR MEGAKARYOCYTES. WHO-HAEM5 Table 2.10
+       writes "Hyposegmentation (pseudo–Pelger–Huët)" under dysgranulopoiesis and
+       "Hypolobation" under dysmegakaryopoiesis, and ICC 2022 says "hyposegmented
+       … neutrophils". So the neutrophil and myeloid lists offer this key, and
+       `hypolobatedForms` below is the megakaryocyte lists' alone. */
+    hyposegmentedForms:  { label: 'Hyposegmented forms',  text: 'hyposegmented forms',  qual: 'quant' },
     hypolobatedForms:    { label: 'Hypolobated forms',    text: 'hypolobated forms',    qual: 'quant', isForm: true },
     hypersegmentedForms: { label: 'Hypersegmented forms', text: 'hypersegmented forms', qual: 'quant' },
     shiftToImmaturity:   { label: 'Shift to immaturity',  text: 'shift to immaturity',  qual: 'degree', prefix: 'a' },
@@ -197,7 +203,7 @@ const descriptorVocabulary = {
        shared: the aspirate's lymphocyte list is the blood one entire, and its
        myeloid list shares four of five with the neutrophil list. That is the
        whole reason this table is keyed by descriptor rather than by group —
-       hypolobatedForms is one descriptor offered to three lineages, not three
+       hyposegmentedForms is one descriptor offered to two lists, not two
        descriptors that happen to read alike.
 
        All quant except the adequacy words, which are `none`: a marrow is
@@ -232,7 +238,7 @@ const descriptorVocabulary = {
 
     /* Myeloid precursors (myeloidList) - everything else it offers is the
        neutrophil list's, already above, plus these Table 2.10 terms. The
-       pseudo-Pelger-Huët key exists BESIDE hypolobated/monolobated forms
+       pseudo-Pelger-Huët key exists BESIDE hyposegmented/monolobated forms
        rather than replacing them: the anomaly is the named entity, the forms
        are the looser everyday description, and the author's instruction was to
        add the WHO terms without removing options. */
@@ -241,8 +247,9 @@ const descriptorVocabulary = {
     pseudoChediakHigashi: { label: 'Pseudo-Chédiak-Higashi granules', text: 'pseudo-Chédiak-Higashi granules', qual: 'quant' },
     smallSize:            { label: 'Small size',           text: 'small size',           qual: 'none' },
 
-    /* Megakaryocytes (aspMegList). Hypolobated/hypersegmented are shared with
-       the myeloid list; these five are the megakaryocyte's own.
+    /* Megakaryocytes (aspMegList). Hypersegmented is shared with the myeloid
+       list; hypolobated (above) is now the megakaryocyte lists' alone; these five
+       are the megakaryocyte's own.
 
        `isForm` marks a descriptor that names a KIND OF CELL rather than a feature
        of one, which decides the verb: a population *includes* micromegakaryocytes

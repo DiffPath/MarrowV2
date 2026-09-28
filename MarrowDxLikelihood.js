@@ -395,7 +395,7 @@ dxLikelihood.thrombocytopenia = {
    CNL chapter lands, these three entries are where it goes.
 -------------------------------------------------------------------------- */
 
-const DX_WBC_SOURCE = 'WHO-HAEM5 Chronic myeloid leukaemia — "leukocytosis (white blood cell ' +
+const DX_WBC_SOURCE = 'WHO-HAEM5 Chronic myeloid leukemia — "leukocytosis (white blood cell ' +
     'count: 12–1000 × 10^9/L, median: ~80 × 10^9/L) due primarily to neutrophils in various ' +
     'stages of maturation".';
 
@@ -455,6 +455,79 @@ dxLikelihood.wbcOver100 = {
 
 
 /* ----------------------------------------------------------------------------
+   CIRCULATING IMMATURE GRANULOCYTES — HOW MANY, NOT WHETHER
+
+   These were three local clauses on one boolean at > 0: CML +3 ("maturation
+   across all stages"), CMML +2 ("significantly increased in MP-CMML") and PV +1
+   ("some left shift"). A single metamyelocyte fired all three, and on a marrow
+   with nothing else recorded CML then LED the differential on a 1% left shift.
+   That is backwards: a trace of immature forms is what an infection does, and a
+   counted differential that finds only a trace is evidence AGAINST chronic
+   myeloid leukemia, whose leukocytosis is made of them.
+
+   THE THRESHOLDS ARE THE CLASSIFICATIONS' OWN (findingImmatureGranulocytes):
+   10% is where WHO's CNL box and ICC's aCML criteria both draw a significant
+   immature population, and "< 5%" is the CNL chapter's description of a
+   neutrophilia without one. Between the two, nothing is scored.
+
+   PV's clause is DELETED rather than moved. "Neutrophilia with some left shift"
+   is true of PV and at least as true of every reactive marrow in the field, so
+   its likelihood ratio is about one — and it was the only evidence keeping PV on
+   screen for a case with no blood count at all.
+-------------------------------------------------------------------------- */
+
+const DX_IG_SOURCE = 'WHO-HAEM5 CNL — neutrophil precursors "usually account for < 5% of the ' +
+    'white blood cells (WBCs), although they can account for up to 10%", criterion "< 10%"; ICC ' +
+    '2022 aCML — precursors "constituting >= 10% of the leukocytes"; WHO-HAEM5 CML — ' +
+    '"neutrophils in various stages of maturation, with peaks in the proportions of myelocytes ' +
+    'and segmented neutrophils"; WHO-HAEM5 CMML — "significantly increased in MP-CMML".';
+
+dxLikelihood.immatureGranIncreased = {
+    label: 'circulating immature granulocytes >=10% of leukocytes',
+    kind: 'case',
+    source: DX_IG_SOURCE,
+    test: function (f) { return f.immatureGranulocytes.increased; },
+    entity: {
+        /* The film CML is made of. Not higher: aCML and MP-CMML reach it too,
+           and a leukemoid reaction occasionally does. */
+        cml: { for: 3, against: 0 },
+        cmml: { for: 2, against: 0 }
+    }
+};
+
+/* A COUNT THAT FOUND FEW OR NONE. "Few" is a real finding only where someone counted or the analyser
+   reported, so null stays null. -3 on CML because a chronic-phase film without
+   an immature population is not merely unusual, it is the wrong picture; it
+   still only argues, because the chapter's own atypical presentation (marked
+   thrombocytosis without leukocytosis) exists, and the fusion outranks it. */
+dxLikelihood.immatureGranFew = {
+    label: 'circulating immature granulocytes <5% of leukocytes',
+    kind: 'case',
+    source: DX_IG_SOURCE,
+    test: function (f) { return f.immatureGranulocytes.few; },
+    entity: {
+        cml: { for: -3, against: 0 }
+    }
+};
+
+/* THE SHAPE OF THE LEFT SHIFT, which the old clause's own comment said the app
+   could not see. It can: the counter records myelocytes and metamyelocytes
+   separately, and "a peak in myelocytes" is a comparison, not a threshold. Asked
+   only of an increased, counted population (see findingImmatureGranulocytes),
+   so a trace never produces one. A tapering shift at >= 10% is the leukemoid
+   pattern, hence the small `against`. */
+dxLikelihood.myelocytePeak = {
+    label: 'myelocytes outnumber metamyelocytes (myelocyte peak)',
+    kind: 'case',
+    source: DX_IG_SOURCE,
+    test: function (f) { return f.immatureGranulocytes.myelocytePeak; },
+    entity: {
+        cml: { for: 2, against: -1 }
+    }
+};
+
+
+/* ----------------------------------------------------------------------------
    THE OTHER THREE GATES THAT SCORED NOTHING
 
    Chronic myeloid leukemia's neutrophilic leukocytosis was not the only essential
@@ -484,8 +557,8 @@ dxLikelihood.wbcOver100 = {
 dxLikelihood.erythrocytosis = {
     label: 'erythrocytosis above the sex-specific threshold',
     kind: 'case',
-    source: 'WHO-HAEM5 Polycythaemia vera, major criterion 1 — "Elevated haemoglobin ' +
-        'concentration (> 16.5 g/dL in men, > 16.0 g/dL in women) or elevated haematocrit ' +
+    source: 'WHO-HAEM5 Polycythemia vera, major criterion 1 — "Elevated hemoglobin ' +
+        'concentration (> 16.5 g/dL in men, > 16.0 g/dL in women) or elevated hematocrit ' +
         '(> 49% in men, > 48% in women)".',
     ladder: 'erythrocytosisMagnitude',
     test: function (f) { return f.counts.erythrocytosis; },
@@ -495,9 +568,9 @@ dxLikelihood.erythrocytosis = {
 dxLikelihood.erythrocytosisSustained = {
     label: 'sustained absolute erythrocytosis (the marrow-waiver thresholds)',
     kind: 'case',
-    source: 'WHO-HAEM5 Polycythaemia vera, footnote b — "sustained absolute erythrocytosis ' +
-        '(haemoglobin concentrations of > 18.5 g/dL in men or > 16.5 g/dL in women, or ' +
-        'haematocrit values of > 55.5% in men or > 49.5% in women)", at which the marrow ' +
+    source: 'WHO-HAEM5 Polycythemia vera, footnote b — "sustained absolute erythrocytosis ' +
+        '(hemoglobin concentrations of > 18.5 g/dL in men or > 16.5 g/dL in women, or ' +
+        'hematocrit values of > 55.5% in men or > 49.5% in women)", at which the marrow ' +
         'criterion "may not be required".',
     ladder: 'erythrocytosisMagnitude',
     test: function (f) { return dxPvSustainedErythrocytosis(f); },
@@ -527,7 +600,7 @@ dxLikelihood.erythrocytosisSustained = {
 dxLikelihood.thrombocytosis = {
     label: 'thrombocytosis (platelets >=450 x10^9/L)',
     kind: 'case',
-    source: 'WHO-HAEM5 Essential thrombocythaemia — "characterized by sustained thrombocytosis ' +
+    source: 'WHO-HAEM5 Essential thrombocythemia — "characterized by sustained thrombocytosis ' +
         'and increased numbers of large, mature megakaryocytes in a normocellular bone marrow"; ' +
         'major criterion 1 "Platelet count >= 450 × 10^9/L". Weighted equally on prefibrotic PMF, ' +
         'whose chapter is unpasted and for which it is also a criterion — see the note above.',
@@ -563,7 +636,7 @@ dxLikelihood.thrombocytosis = {
 dxLikelihood.anySomatic = {
     label: 'a somatic mutation',
     kind: 'case',
-    source: 'WHO-HAEM5 Clonal haematopoiesis — CHIP requires "detection of one or more somatic ' +
+    source: 'WHO-HAEM5 Clonal hematopoiesis — CHIP requires "detection of one or more somatic ' +
         'mutations"; the chapter states that a clonal cytopenia is predicated on detecting one, ' +
         'and that "flow cytometric and immunohistochemical surrogates are not recommended".',
     test: function (f) { return f.genetics.anySomatic; },
@@ -619,7 +692,7 @@ dxLikelihood.anySomatic = {
 dxLikelihood.fibrosisMf2 = {
     label: 'reticulin fibrosis MF-2 or MF-3',
     kind: 'case',
-    source: 'WHO-HAEM5 Chronic myeloid leukaemia — "Reticulin fibrosis of the bone marrow may ' +
+    source: 'WHO-HAEM5 Chronic myeloid leukemia — "Reticulin fibrosis of the bone marrow may ' +
         'be seen in as many as 30% of cases at diagnosis, often in proportion to the number of ' +
         'megakaryocytes. This finding does not correlate with response to imatinib."',
     test: function (f) { return dxBandAtLeast(f.fibrosis.grade, 2); },
@@ -674,8 +747,8 @@ dxLikelihood.fibrosisMf2 = {
 dxLikelihood.fibrosisMf1 = {
     label: 'reticulin fibrosis MF-1',
     kind: 'case',
-    source: 'WHO-HAEM5 Essential thrombocythaemia, major criterion 2 — "very rarely a minor ' +
-        '(grade 1) increase in reticulin fibres"; prefibrotic PMF is by definition the ' +
+    source: 'WHO-HAEM5 Essential thrombocythemia, major criterion 2 — "very rarely a minor ' +
+        '(grade 1) increase in reticulin fibers"; prefibrotic PMF is by definition the ' +
         'pre-fibrotic stage, in which grade 0-1 reticulin is the expected finding.',
     test: function (f) {
         return dxAllOf([
@@ -823,7 +896,7 @@ dxLikelihood.marrowHypocellular = {
     kind: 'case',
     source: 'WHO-HAEM5 MDS, hypoplastic (docs/who/mds-h-and-mds-ib.md) — "hMDS is ' +
         'characterized by significantly decreased marrow cellularity, a feature shared with ' +
-        'aplastic anaemia", and cellularity below 30% (below 20% at age >= 70) is its first ' +
+        'aplastic anemia", and cellularity below 30% (below 20% at age >= 70) is its first ' +
         'essential criterion. For the marrow failure rules the finding is definitional and ' +
         'carries no criteria box at all (MarrowDxBmf.js); the single-lineage aplasias are ' +
         'described in normocellular marrows, which is what their negative weights say.',
@@ -872,7 +945,7 @@ dxLikelihood.marrowHypocellular = {
 dxLikelihood.lineageAplasia = {
     label: 'a lineage is absent from the marrow, which explains the cytopenia',
     kind: 'case',
-    source: 'The essential criteria of CHIP/CCUS/ICUS (WHO-HAEM5 Clonal haematopoiesis, ' +
+    source: 'The essential criteria of CHIP/CCUS/ICUS (WHO-HAEM5 Clonal hematopoiesis, ' +
         'docs/who/ch-clonal-hematopoiesis.md and ccus.md) each require the cytopenia to be ' +
         'UNEXPLAINED; a demonstrated single-lineage aplasia is an explanation. No weight is ' +
         'declared for the marrow failure rules here — each scores its own lineage in its own ' +
@@ -883,9 +956,35 @@ dxLikelihood.lineageAplasia = {
     },
     entity: {
         icus: { for: -3, against: 0 },
-        ccus: { for: -2, against: 0 },
+        /* −3 LIKE ICUS, and it was −2. Both categories require the cytopenia to
+           be unexplained, and a missing lineage explains it whether or not a
+           clone is also present; at −2 CCUS outranked pure red cell aplasia on
+           its own T-LGL presentation, paid for an anemia the aplasia accounts for. */
+        ccus: { for: -3, against: 0 },
         /* Smaller, and for the reason its own driver-mutation clause gives: the
            statement stays true, it is just no longer the headline. */
+        noNeoplasm: { for: -2, against: 0 }
+    }
+};
+
+
+/* THE SAME ARGUMENT FOR THE WHOLE MARROW. A marrow under 25% cellular (or
+   charted markedly hypocellular) accounts for a pancytopenia as completely as a
+   missing lineage accounts for one cytopenia — yet ICUS and CCUS were paid +2 per
+   cytopenia on exactly that marrow and tied aplastic anemia on its own worked
+   example. MARKED only, and the threshold is Camitta's cellularity limb
+   (dxMarkedlyHypocellular, MarrowDxBmf.js): mild hypocellularity for age is common
+   in the idiopathic and clonal cytopenias and explains nothing. */
+dxLikelihood.marrowMarkedlyHypocellular = {
+    label: 'a markedly hypocellular marrow, which explains the cytopenia',
+    kind: 'case',
+    source: 'As lineageAplasia above: CCUS and ICUS require the cytopenia to be UNEXPLAINED ' +
+        '(docs/who/ccus.md). Marked hypocellularity is read at Camitta\'s < 25% cellularity ' +
+        'limb, the one aplastic anemia severity uses.',
+    test: dxMarkedlyHypocellular,
+    entity: {
+        icus: { for: -3, against: 0 },
+        ccus: { for: -2, against: 0 },
         noNeoplasm: { for: -2, against: 0 }
     }
 };
@@ -1131,11 +1230,17 @@ const DX_INPUT_NOT_EVIDENCE = {
        reaches the engine through hyperForAge/hypoForAge, and a rule reading
        `quality` directly would be reading the un-adjusted word. */
     'cellularity.quality': 'the raw chip; hyperForAge/hypoForAge are its age-adjusted reading, which is what the criteria ask',
-    'cellularity.severity': 'the mild/marked qualifier; no criterion grades cellularity, it only asks which side of the band',
     'drivers.bcrAblStatus': 'the raw four-state chip; drivers.bcrAbl is the tri-state every rule asks for',
     'megakaryocytes.pmfPattern': 'the descriptor-key set behind megakaryocytes.pmf',
     'megakaryocytes.etPattern': 'as above, behind megakaryocytes.et',
-    'megakaryocytes.hypolobatedPattern': 'as above, behind megakaryocytes.hypolobated'
+    'megakaryocytes.hypolobatedPattern': 'as above, behind megakaryocytes.hypolobated',
+    /* The numbers behind the three scored bands (few / increased / myelocytePeak),
+       kept for the summary table and so the thresholds can be read against them. */
+    'immatureGranulocytes.pct': 'the percentage behind immatureGranulocytes.few/increased',
+    'immatureGranulocytes.promyelocytePct': 'a stage count behind immatureGranulocytes.pct',
+    'immatureGranulocytes.myelocytePct': 'as above; myelocytePeak is the scored comparison',
+    'immatureGranulocytes.metamyelocytePct': 'as above',
+    'immatureGranulocytes.basis': 'counted differential or analyzer IG%; provenance for the summary table'
 };
 
 function dxLeafValue(root, path) {

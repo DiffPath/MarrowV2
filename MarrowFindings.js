@@ -82,7 +82,7 @@ const dysplasticDescriptors = {
        myeloid lineage as dysplastic when named there. */
     erythroid: ['nuclearBudding', 'internuclearBridging', 'nuclearContourIrregularity',
                 'multinucleation', 'megaloblastoid', 'karyorrhexis', 'blastVacuolated'],
-    myeloid: ['hypogranularForms', 'monolobatedForms', 'hypolobatedForms', 'pseudoPelgerHuet',
+    myeloid: ['hypogranularForms', 'monolobatedForms', 'hyposegmentedForms', 'pseudoPelgerHuet',
               'hypersegmentedForms', 'pseudoChediakHigashi', 'smallSize', 'blastAuerRods'],
     megakaryocytic: ['widelySeparatedNuclearLobes', 'separationNuclearLobes', 'multinucleation',
                      'hypolobatedForms', 'smallHypolobated', 'micromegakaryocytes',
@@ -1339,14 +1339,35 @@ function findingErythrocytosis(sex) {
     return asMale === asFemale ? asMale : null;
 }
 
+/* THE COUNTED DIFFERENTIAL FIRST, THE ANALYSER SECOND — the order blasts and
+   immature granulocytes already use, and the one these four percentages did not.
+   They read the CBC paste alone, so a pathologist's own 100-cell count showing 6%
+   monocytes left CMML's ">= 10% of leukocytes" unanswered, and CMML stayed live
+   (and once headlined) on a film that had already refuted it.
+
+   The ABSOLUTE count stays the analyser's where it reported one. Where it did not,
+   it is the WBC times the counted percentage — the same arithmetic the
+   laboratory's own absolute is, applied to the better differential. */
+function findingBloodPct(counterId, cbcName, pb) {
+    if (pb.denominator > 0) return pb.percents[counterId] || 0;
+    return findingCbcNumber(cbcName);
+}
+
+function findingBloodAbs(cbcName, pct, wbc) {
+    const abs = findingCbcNumber(cbcName);
+    if (abs !== null) return abs;
+    return pct === null || wbc === null ? null : Math.round(wbc * pct) / 100;
+}
+
 function findingCounts(sex) {
+    const pb = bloodCounter.readStats();
     const wbc = findingCbcNumber('WBC');
     const plt = findingCbcNumber('PLT');
-    const neutPct = findingCbcNumber('Neutrophils');
-    const eosAbs = findingCbcNumber('Absolute Eosinophils');
-    const eosPct = findingCbcNumber('Eosinophils');
-    const monoAbs = findingCbcNumber('Absolute Monocytes');
-    const monoPct = findingCbcNumber('Monocytes');
+    const neutPct = findingBloodPct('neut', 'Neutrophils', pb);
+    const eosPct = findingBloodPct('eos', 'Eosinophils', pb);
+    const eosAbs = findingBloodAbs('Absolute Eosinophils', eosPct, wbc);
+    const monoPct = findingBloodPct('mono', 'Monocytes', pb);
+    const monoAbs = findingBloodAbs('Absolute Monocytes', monoPct, wbc);
 
     /* CMML's monocyte rule, and BOTH CONDITIONS, because the absolute count alone
        over-calls it: "persistent absolute (>= 0.5 x 10^9/L) and relative (>= 10%)
@@ -1423,7 +1444,7 @@ function findingCounts(sex) {
         /* Basophilia >=20% is an ICC accelerated-phase criterion for CML, and one
            of the findings WHO-HAEM5 kept as a high-risk feature of chronic phase
            when it abolished the phase itself. */
-        basophilPct: findingCbcNumber('Basophils'),
+        basophilPct: findingBloodPct('baso', 'Basophils', pb),
         monocytosis: monocytosis,
         monocytosisNeedsClonality: monoAbs === null ? null : (monoAbs >= 0.5 && monoAbs < 1.0),
         /* The two numbers themselves, because the CMML comment quotes them. The
@@ -1497,18 +1518,57 @@ function findingMarrowMonocytes() {
 }
 
 /* Circulating immature granulocytes — promyelocytes, myelocytes and
-   metamyelocytes, which are "significantly increased in MP-CMML". The counted
-   differential first and the analyser's flagged count second, the app's usual
-   order; and NOT the same question as findingLeukoerythroblastosis(), which needs
-   nucleated red cells alongside them and means a disrupted marrow architecture. */
-function findingCirculatingImmature() {
+   metamyelocytes. The counted differential first and the analyser's IG% second,
+   the app's usual order; and NOT the same question as
+   findingLeukoerythroblastosis(), which needs nucleated red cells alongside them
+   and means a disrupted marrow architecture.
+
+   *** A PERCENTAGE, NOT "ANY PRESENT". *** This was a boolean at > 0, so one
+   metamyelocyte on a 100-cell count scored exactly like a CML film, and CML led
+   the differential on a reactive marrow with 1% immature forms. A trace is what
+   an infection, pregnancy or G-CSF does, and it is evidence AGAINST chronic
+   myeloid leukemia rather than for it.
+
+   The line is the classifications' own. WHO-HAEM5's CNL box requires neutrophil
+   precursors "< 10% of the WBCs" and its text says they "usually account for
+   < 5%"; ICC's aCML requires them at ">= 10% of the leukocytes"; CMML's chapter
+   calls them "significantly increased" in MP-CMML. So 10% is where both
+   classifications draw a significant immature granulocyte population, and below
+   5% is what they describe for a neutrophilic proliferation that is not one.
+
+   THE MYELOCYTE PEAK is the CML chapter's own description ("peaks in the
+   proportions of myelocytes and segmented neutrophils"): myelocytes outnumbering
+   metamyelocytes, where a reactive left shift tapers. It is a comparison, not a
+   threshold, and it is only asked of a counted differential with an increased
+   immature fraction — a 1-to-0 count on a trace is noise, not a peak. The
+   analyser does not separate the stages, so on its IG% alone this is null. */
+const IMMATURE_GRAN_FEW_PCT = 5;
+const IMMATURE_GRAN_INCREASED_PCT = 10;
+
+function findingImmatureGranulocytes() {
     const pb = bloodCounter.readStats();
+    let pct = null, promyelo = null, myelo = null, meta = null, basis = null;
     if (pb.denominator > 0) {
-        return ((pb.percents.promyelo || 0) + (pb.percents.myelo || 0) +
-            (pb.percents.meta || 0)) > 0;
+        promyelo = pb.percents.promyelo || 0;
+        myelo = pb.percents.myelo || 0;
+        meta = pb.percents.meta || 0;
+        pct = promyelo + myelo + meta;
+        basis = 'differential';
+    } else {
+        pct = findingCbcNumber('Immature Granulocytes');
+        if (pct !== null) basis = 'analyzer';
     }
-    const ig = findingCbcNumber('Immature Granulocytes');
-    return ig === null ? null : ig > 0;
+    const increased = pct === null ? null : pct >= IMMATURE_GRAN_INCREASED_PCT;
+    return {
+        pct: pct,
+        promyelocytePct: promyelo,
+        myelocytePct: myelo,
+        metamyelocytePct: meta,
+        basis: basis,
+        few: pct === null ? null : pct < IMMATURE_GRAN_FEW_PCT,
+        increased: increased,
+        myelocytePeak: increased === true && myelo !== null ? myelo > meta : null
+    };
 }
 
 
@@ -1534,11 +1594,13 @@ function findingCirculatingImmature() {
    answer to one question.
 -------------------------------------------------------------------------- */
 
-/* NEAR-ABSENT, and the one number in this block that no row publishes. Pure red
-   cell aplasia is described as a virtual absence of erythroid precursors and 1%
-   of nucleated cells is the figure usually attached to it — from the general
-   hematology literature, since neither classification carries the entity at all
-   (MarrowDxBmf.js says so at greater length). It scores and never gates. */
+/* NEAR-ABSENT, and the one number in this block that no row publishes. Now
+   sourced: Means RT, Pure red cell aplasia, Blood 2016;128:2504 — "the absence or
+   near absence of erythroblasts from an otherwise normal marrow (< 1% erythroblasts
+   on the marrow differential count)". The same paragraph allows "a few
+   proerythroblasts and/or basophilic erythroblasts … not exceeding 5%", which the
+   counter cannot separate from later erythroid forms, so 1% is the line and the
+   PRCA card says the rest. It scores and never gates. */
 const LINEAGE_ABSENT_PCT = 1;
 
 /* The low end of a counter row's own reference range, or null where the row
@@ -1618,9 +1680,23 @@ function findingLineages() {
         findingChecked('aspMyeloidDescUnremarkable') ||
         descriptorSelected('coreMEDesc').length > 0 ||
         findingChecked('coreMEDescUnremarkable');
-    const leftShift = myeloidNamed.indexOf('shiftToImmaturity') !== -1 ||
-        descriptorSelected('coreMEDesc').indexOf('coreLeftShiftMyeloid') !== -1;
-    gran.leftShift = leftShift ? true : (myeloidAssessed ? false : null);
+    /* ONLY A MARKED SHIFT READS AS ARREST. This was `leftShift`, true for any
+       shift to immaturity — so a SLIGHT left shift, one of the commonest things a
+       reactive marrow shows, met agranulocytosis's marrow gate on any neutropenic
+       patient, and the comment then printed "Granulocytic maturation is arrested,
+       with preserved early forms and few or no maturing neutrophils". The
+       descriptor carries a degree: marked is the arrest picture, slight or mild is
+       a real negative (a shift, not an arrest), and an unqualified shift — or the
+       core's "left-shifted myeloid", which has no degree at all — says too little
+       to answer either way. */
+    const shiftDegree = myeloidNamed.indexOf('shiftToImmaturity') !== -1
+        ? (toggleGroupValue(descriptorQualGroup('aspMyeloidDesc', 'shiftToImmaturity')) || '')
+        : null;
+    const coreShift = descriptorSelected('coreMEDesc').indexOf('coreLeftShiftMyeloid') !== -1;
+    gran.maturationArrest = shiftDegree === 'marked' ? true
+        : (shiftDegree === 'slight' || shiftDegree === 'mild') ? false
+            : (shiftDegree === '' || coreShift) ? null
+                : (myeloidAssessed ? false : null);
 
     /* Megakaryocytes have no percentage — they are not in the differential — so
        this one is chips alone, the aspirate's first and the core's where the
@@ -2079,7 +2155,7 @@ function marrowFindings() {
         lymphoid: findingLymphoid(),
         megakaryocytes: findingMegakaryocytes(),
         marrowMonocytes: findingMarrowMonocytes(),
-        circulatingImmature: findingCirculatingImmature(),
+        immatureGranulocytes: findingImmatureGranulocytes(),
         leukoerythroblastosis: findingLeukoerythroblastosis(),
         plasma: findingPlasma()
     };

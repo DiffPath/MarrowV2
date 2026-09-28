@@ -97,12 +97,14 @@ function refOL(items) {
 /* A table. Always headed: a header row costs one line and saves the reader
    working out what the columns are. No caption - a qualification goes in the
    nearest box's `notes`. */
-function refTable(headers, rows) {
+/* `compact` for a wide grid of short values (see .refTableCompact). */
+function refTable(headers, rows, compact) {
     const head = `<thead><tr>${headers.map(function (h) { return `<th>${h}</th>`; }).join('')}</tr></thead>`;
     const body = `<tbody>${rows.map(function (r) {
         return `<tr>${r.map(function (c) { return `<td>${c}</td>`; }).join('')}</tr>`;
     }).join('')}</tbody>`;
-    return `<div class="refTableWrap"><table class="refTable">${head}${body}</table></div>`;
+    const cls = compact ? 'refTable refTableCompact' : 'refTable';
+    return `<div class="refTableWrap"><table class="${cls}">${head}${body}</table></div>`;
 }
 
 /* THE CRITERIA BOX - the unit of this section, and on most pages the whole page.
@@ -534,7 +536,8 @@ const referenceSections = [
     { id: 'mds',     label: 'Myelodysplastic neoplasms' },
     { id: 'mpn',     label: 'Myeloproliferative neoplasms' },
     { id: 'overlap', label: 'MDS/MPN and related' },
-    { id: 'aml',     label: 'Acute myeloid leukaemia' }
+    { id: 'aml',     label: 'Acute myeloid leukemia' },
+    { id: 'bmf',     label: 'Bone marrow failure' }
 ];
 
 
@@ -559,31 +562,85 @@ const REF_ICC_THERAPY = 'Prior cytotoxic therapy is a "therapy-related" qualifie
 // comment there claimed the band midpoints ARE the reported means. That holds
 // for the three adult bands and NOT for the youngest, whose reported mean is
 // 72.8% against a midpoint of 65. The means below are the paper's own.
+/* ONE TABLE PER CALCULATION METHOD, and the cells are not typed: each is found
+   by asking coreCellDerive() (MarrowCore.js) — the autofill itself — what every
+   whole-number cellularity from 0 to 100 grades as at that age, and grouping the
+   runs. So the tables carry the thresholds as they are SET, and cannot drift from
+   what the Core tab actually does. The method currently in use is marked. */
+const REF_CELL_GRADES = [
+    ['hypocellular', 'markedly', 'Markedly hypo'],
+    ['hypocellular', '', 'Hypo'],
+    ['hypocellular', 'mildly', 'Mildly hypo'],
+    ['normocellular', '', 'Normal'],
+    ['hypercellular', 'mildly', 'Mildly hyper'],
+    ['hypercellular', '', 'Hyper'],
+    ['hypercellular', 'markedly', 'Markedly hyper']
+];
+
+function refCellRanges(age, method) {
+    const runs = {};
+    for (let pct = 0; pct <= 100; pct++) {
+        const d = coreCellDerive(pct, NaN, NaN, age, method);
+        const key = d.value + '|' + d.grade;
+        if (!runs[key]) runs[key] = [pct, pct];
+        else runs[key][1] = pct;
+    }
+    return function (value, grade) {
+        const r = runs[value + '|' + grade];
+        if (!r) return '—';
+        return r[0] === r[1] ? `${r[0]}%` : `${r[0]}-${r[1]}%`;
+    };
+}
+
+function refCellTables() {
+    if (typeof coreCellDerive !== 'function') return '';
+    const current = getSetting('coreCellCalc', coreCellMethods[0]);
+    const mark = function (method, name) {
+        return refH(method === current ? `${name} (current setting)` : name);
+    };
+    const pointTable = function (method) {
+        return refTable(['Age', 'Expected'].concat(REF_CELL_GRADES.map(function (g) { return g[2]; })),
+            [10, 20, 30, 40, 50, 60, 70, 80, 90].map(function (age) {
+                const range = refCellRanges(age, method);
+                const expected = coreCellExpected(age, method);
+                return [String(age), `${Number.isInteger(expected) ? expected : expected.toFixed(1)}%`]
+                    .concat(REF_CELL_GRADES.map(function (g) { return range(g[0], g[1]); }));
+            }), true);
+    };
+    const strictRows = [['Under 20', 10], ['20 to under 40', 30], ['40 to under 60', 50], ['60 and over', 70]];
+    const means = { 10: '72.8%', 30: '56.5%', 50: '51-54%', 70: '43-45%' };
+
+    return mark("100 minus patient's age", '100 minus age') +
+        refP('Expected cellularity is 100 minus age. The rule overstates the decline with age; measured ' +
+            'cellularity falls about 3% per decade, not 10%.') +
+        pointTable("100 minus patient's age") +
+
+        mark('Strict evidence based', 'Evidence based') +
+        refTable(['Age', 'Hypocellular', 'Normal', 'Hypercellular', 'Reported mean'],
+            strictRows.map(function (row) {
+                const range = refCellRanges(row[1], 'Strict evidence based');
+                return [row[0], range('hypocellular', ''), range('normocellular', ''),
+                    range('hypercellular', ''), means[row[1]]];
+            })) +
+        refCite('Wong J, Jackson R, Chen L, et al. Determination of age-dependent bone marrow normocellularity. ' +
+            '<i>Am J Clin Pathol</i>. 2024;161(2):170-176. doi:10.1093/ajcp/aqad129<br>' +
+            'Hartsock RJ, Smith EB, Petty CS. Normal variations with aging of the amount of hematopoietic tissue ' +
+            'in bone marrow from the anterior iliac crest. <i>Am J Clin Pathol</i>. 1965;43:326-331.') +
+
+        mark('Hybrid', 'Hybrid') +
+        refP('Expected cellularity is the average of 100 minus age and the midpoint of the evidence-based range.') +
+        pointTable('Hybrid');
+}
+
 referenceTopics.push({
     id: 'cellularity',
     section: 'bench',
     title: 'Cellularity',
-    keywords: ['cellularity', 'hypocellular', 'hypercellular', 'age', '100 minus age', 'aplastic', 'fat'],
+    keywords: ['cellularity', 'hypocellular', 'hypercellular', 'age', '100 minus age', 'aplastic', 'fat',
+        'hybrid', 'evidence based'],
     related: ['mds-h', 'megakaryocytes'],
     body: function () {
-        return refTable(['Age', 'Normal range', 'Reported mean'], [
-                ['Under 20', '45-85%', '72.8%'],
-                ['20 to under 40', '40-70%', '56.5%'],
-                ['40 to under 60', '35-65%', '51-54%'],
-                ['60 and over', '30-60%', '43-45%']
-            ]) +
-            refCite('Wong J, Jackson R, Chen L, et al. Determination of age-dependent bone marrow normocellularity. ' +
-                '<i>Am J Clin Pathol</i>. 2024;161(2):170-176. doi:10.1093/ajcp/aqad129<br>' +
-                'Hartsock RJ, Smith EB, Petty CS. Normal variations with aging of the amount of hematopoietic tissue ' +
-                'in bone marrow from the anterior iliac crest. <i>Am J Clin Pathol</i>. 1965;43:326-331.') +
-
-            refH('Expected cellularity in this app') +
-            refUL([
-                '100 minus age: the traditional rule. It overstates the decline with age; measured cellularity ' +
-                    'falls about 3% per decade, not 10%.',
-                'Evidence based: the age bands above as hard cut-offs, with no mild or marked grading.',
-                'Hybrid: the average of the two.'
-            ]) +
+        return refCellTables() +
 
             refH('Hypoplastic MDS') +
             refP('Below 30% of normal cellularity under age 70, below 20% at 70 or older. Usually diffuse, ' +
@@ -618,16 +675,16 @@ referenceTopics.push({
                     'normal bone marrow'],
                 ['MF-1', 'Loose network of reticulin with many intersections, especially in perivascular areas'],
                 ['MF-2', 'Diffuse and dense increase in reticulin with extensive intersections, occasionally ' +
-                    'with focal bundles of thick fibres mostly consistent with collagen and/or focal osteosclerosis'],
+                    'with focal bundles of thick fibers mostly consistent with collagen and/or focal osteosclerosis'],
                 ['MF-3', 'Diffuse and dense increase in reticulin with extensive intersections and coarse ' +
-                    'bundles of thick fibres consistent with collagen, usually associated with osteosclerosis']
+                    'bundles of thick fibers consistent with collagen, usually associated with osteosclerosis']
             ]) +
 
             refBox({
                 title: 'WHO-HAEM5',
                 groups: [{
                     items: [
-                        'Reticulin and collagen fibre density should be assessed only in haematopoietic areas. ' +
+                        'Reticulin and collagen fiber density should be assessed only in hematopoietic areas. ' +
                             'If the pattern of reticulin fibrosis, collagen deposition and/or osteosclerosis is ' +
                             'heterogeneous, the final grade is the highest grade present in &ge; 30% of the marrow ' +
                             'area.',
@@ -736,7 +793,7 @@ referenceTopics.push({
             title: 'WHO-HAEM5',
             groups: [{
                 items: [
-                    'Bone marrow: a 500-cell differential of all nucleated cells, on a smear or trephine imprint.',
+                    'Bone marrow: a 500-cell differential of all nucleated cells, on a smear or touch preparation.',
                     'Peripheral blood: a 200-leukocyte differential.'
                 ]
             }],
@@ -820,7 +877,7 @@ referenceTopics.push({
     id: 'cytopenias',
     section: 'bench',
     title: 'Cytopenia thresholds',
-    keywords: ['cytopenia', 'anemia', 'anaemia', 'neutropenia', 'thrombocytopenia', 'hemoglobin', 'threshold'],
+    keywords: ['cytopenia', 'anemia', 'anemia', 'neutropenia', 'thrombocytopenia', 'hemoglobin', 'threshold'],
     related: ['dysplasia', 'ccus', 'icus'],
     body: function () {
         return refBox({
@@ -828,14 +885,14 @@ referenceTopics.push({
             groups: [{
                 label: 'Cytopenic below',
                 items: [
-                    'Haemoglobin &lt; 13 g/dL in men, &lt; 12 g/dL in women',
+                    'Hemoglobin &lt; 13 g/dL in men, &lt; 12 g/dL in women',
                     'Absolute neutrophil count &lt; 1.8 &times; 10<sup>9</sup>/L',
                     'Platelets &lt; 150 &times; 10<sup>9</sup>/L'
                 ]
             }],
             notes: [
                 'The same thresholds apply to CCUS, MDS and MDS/MPN.',
-                'MDS requires at least one cytopenia, though milder anaemia is acceptable with definitive ' +
+                'MDS requires at least one cytopenia, though milder anemia is acceptable with definitive ' +
                     'morphological and cytogenetic findings.',
                 'Persistent neutrophilia, monocytosis, erythrocytosis or thrombocytosis alongside cytopenia and ' +
                     'dysplasia usually means MDS/MPN or MPN. MDS-5q is the exception and allows thrombocytosis ' +
@@ -875,7 +932,7 @@ referenceTopics.push({
         'sickle', 'drepanocyte', 'teardrop', 'dacrocyte', 'target', 'codocyte',
         'bite', 'blister', 'Heinz', 'Howell-Jolly', 'basophilic stippling'],
     unverified: 'Drawings are schematic. Photographs are from Wikimedia Commons and have not been confirmed by a ' +
-        'pathologist. Descriptions and associations are general haematology, not a pasted source.',
+        'pathologist. Descriptions and associations are general hematology, not a pasted source.',
     related: ['pmf', 'fibrosis', 'dysplasia'],
     body: function () {
         return rbcGrid([
@@ -892,24 +949,24 @@ referenceTopics.push({
                   desc: 'Synonym for echinocytes.' },
                 { key: 'acanthocytes', name: 'Acanthocytes',
                   desc: '2-10 blunt spicules, irregular in length and spacing. Dense, without central pallor.',
-                  seen: 'Liver disease (spur cell anaemia), abetalipoproteinaemia, post-splenectomy.' }
+                  seen: 'Liver disease (spur cell anemia), abetalipoproteinaemia, post-splenectomy.' }
             ]) +
 
             refH('Fragmented') +
             rbcGrid([
                 { key: 'schistocytes', name: 'Schistocytes',
                   desc: 'Fragments with straight, sharp edges: helmet cells, triangles, keratocytes.',
-                  seen: 'Microangiopathic haemolysis (TTP, HUS, DIC), mechanical valve, severe burns.' }
+                  seen: 'Microangiopathic hemolysis (TTP, HUS, DIC), mechanical valve, severe burns.' }
             ]) +
 
             refH('Spherocytic') +
             rbcGrid([
                 { key: 'spherocytes', name: 'Spherocytes',
                   desc: 'Small, round and dense, with no central pallor.',
-                  seen: 'Hereditary spherocytosis; autoimmune haemolytic anaemia.' },
+                  seen: 'Hereditary spherocytosis; autoimmune hemolytic anemia.' },
                 { key: 'microspherocytes', name: 'Microspherocytes',
                   desc: 'Very small spherocytes.',
-                  seen: 'Burns, fragmentation, severe haemolysis.' }
+                  seen: 'Burns, fragmentation, severe hemolysis.' }
             ]) +
 
             refH('Elongated') +
@@ -919,10 +976,10 @@ referenceTopics.push({
                   seen: 'Hereditary elliptocytosis; iron deficiency; MDS.' },
                 { key: 'ovalocytes', name: 'Ovalocytes',
                   desc: 'Egg-shaped; less elongated than an elliptocyte.',
-                  seen: 'Megaloblastic anaemia, MDS, thalassaemia.' },
+                  seen: 'Megaloblastic anemia, MDS, thalassaemia.' },
                 { key: 'macroovalocytes', name: 'Macroovalocytes',
                   desc: 'Large and oval, with little or no central pallor.',
-                  seen: 'Megaloblastic anaemia (B12 or folate deficiency).' },
+                  seen: 'Megaloblastic anemia (B12 or folate deficiency).' },
                 { key: 'sickleCells', name: 'Sickle cells',
                   desc: 'Crescent-shaped with pointed ends; dense, no pallor.',
                   seen: 'Sickle cell disease.' }
@@ -932,7 +989,7 @@ referenceTopics.push({
             rbcGrid([
                 { key: 'teardropCells', name: 'Teardrop cells',
                   desc: 'Drawn out to a single blunt tail.',
-                  seen: 'Marrow fibrosis or infiltration; thalassaemia; megaloblastic anaemia.' },
+                  seen: 'Marrow fibrosis or infiltration; thalassaemia; megaloblastic anemia.' },
                 { key: 'teardropForms', name: 'Teardrop forms',
                   desc: 'Synonym for teardrop cells.' }
             ]) +
@@ -940,7 +997,7 @@ referenceTopics.push({
             refH('Oxidative injury') +
             rbcGrid([
                 { key: 'blisterCells', name: 'Blister cells',
-                  desc: 'Haemoglobin retracted from one edge, leaving a clear space under intact membrane.',
+                  desc: 'Hemoglobin retracted from one edge, leaving a clear space under intact membrane.',
                   seen: 'G6PD deficiency, oxidant drugs.' },
                 { key: 'biteCells', name: 'Bite cells',
                   desc: 'Smooth semicircular defect at the edge, left by splenic removal of a Heinz body.',
@@ -950,15 +1007,15 @@ referenceTopics.push({
             refH('Target') +
             rbcGrid([
                 { key: 'targetCells', name: 'Target cells',
-                  desc: 'Central spot of haemoglobin within the zone of pallor.',
-                  seen: 'Liver disease, thalassaemia, haemoglobin C, post-splenectomy, iron deficiency.' }
+                  desc: 'Central spot of hemoglobin within the zone of pallor.',
+                  seen: 'Liver disease, thalassaemia, hemoglobin C, post-splenectomy, iron deficiency.' }
             ]) +
 
             refH('Inclusions') +
             rbcGrid([
                 { key: 'howellJolly', name: 'Howell-Jolly bodies',
                   desc: 'Single round, dense nuclear remnant, usually eccentric.',
-                  seen: 'Absent or non-functioning spleen; megaloblastic anaemia; MDS.' },
+                  seen: 'Absent or non-functioning spleen; megaloblastic anemia; MDS.' },
                 { key: 'basophilicStippling', name: 'Basophilic stippling',
                   desc: 'Fine blue-purple dots evenly distributed through the cell (ribosomal).',
                   seen: 'Lead poisoning, thalassaemia, MDS, pyrimidine 5′-nucleotidase deficiency.' }
@@ -1110,7 +1167,7 @@ referenceTopics.push({
                     label: 'Essential',
                     items: [
                         'Cytopenia involving one or more lineages',
-                        'Hypocellular bone marrow (assessed on a trephine core biopsy, adjusted for patient age) not ' +
+                        'Hypocellular bone marrow (assessed on a core biopsy, adjusted for patient age) not ' +
                             'explained by non-neoplastic bone marrow failure conditions',
                         'Dysplasia involving the granulocytic and/or megakaryocytic lineage',
                         '&lt; 5% blasts in bone marrow and &lt; 2% blasts in peripheral blood',
@@ -1126,7 +1183,7 @@ referenceTopics.push({
                 'Hypocellular: below 30% of normal cellularity under age 70, below 20% at 70 or older. Usually ' +
                     'diffuse, sometimes patchy.',
                 'Dyserythropoiesis alone does not meet the dysplasia criterion.',
-                'The main differentials are aplastic anaemia and PNH. At very low cellularity, aplastic anaemia may ' +
+                'The main differentials are aplastic anemia and PNH. At very low cellularity, aplastic anemia may ' +
                     'not be separable on morphology.'
             ]
         }) +
@@ -1199,7 +1256,7 @@ referenceTopics.push({
             groups: [{
                 label: 'Essential',
                 items: [
-                    'Anaemia, with or without other cytopenias and/or thrombocytosis',
+                    'Anemia, with or without other cytopenias and/or thrombocytosis',
                     'Dysplasia involving megakaryocytes, with or without other lineages',
                     'Blasts &lt; 5% in the bone marrow and &lt; 2% in the peripheral blood',
                     'A 5q deletion, isolated or with one additional cytogenetic aberration other than monosomy 7 ' +
@@ -1310,7 +1367,7 @@ referenceTopics.push({
 referenceTopics.push({
     id: 'cml',
     section: 'mpn',
-    title: 'Chronic myeloid leukaemia',
+    title: 'Chronic myeloid leukemia',
     keywords: ['CML', 'BCR::ABL1', 'Philadelphia', 'basophilia', 'myelocyte peak', 'blast phase'],
     related: ['pv', 'et', 'pmf', 'aml-bcrabl'],
     body: function () {
@@ -1352,8 +1409,8 @@ referenceTopics.push({
 referenceTopics.push({
     id: 'pv',
     section: 'mpn',
-    title: 'Polycythaemia vera',
-    keywords: ['PV', 'polycythemia', 'polycythaemia', 'JAK2', 'exon 12', 'erythropoietin', 'panmyelosis', 'hematocrit'],
+    title: 'Polycythemia vera',
+    keywords: ['PV', 'polycythemia', 'polycythemia', 'JAK2', 'exon 12', 'erythropoietin', 'panmyelosis', 'hematocrit'],
     related: ['et', 'pre-pmf', 'post-mpn-mf'],
     body: function () {
         return refBox({
@@ -1363,7 +1420,7 @@ referenceTopics.push({
                     label: 'Major',
                     ordered: true,
                     items: [
-                        'Elevated haemoglobin (&gt; 16.5 g/dL in men, &gt; 16.0 g/dL in women) or elevated haematocrit ' +
+                        'Elevated hemoglobin (&gt; 16.5 g/dL in men, &gt; 16.0 g/dL in women) or elevated hematocrit ' +
                             '(&gt; 49%<sup>a</sup> in men, &gt; 48% in women)',
                         'Bone marrow biopsy showing age-adjusted hypercellularity with trilineage growth ' +
                             '(panmyelosis), including prominent erythroid, granulocytic and megakaryocytic ' +
@@ -1379,10 +1436,10 @@ referenceTopics.push({
             rule: 'Requires either all three major criteria, or the first two major criteria plus the minor ' +
                 'criterion.',
             notes: [
-                '<sup>a</sup> Haematocrit threshold in the presence of a <i>JAK2</i> mutation. Without one, a ' +
+                '<sup>a</sup> Hematocrit threshold in the presence of a <i>JAK2</i> mutation. Without one, a ' +
                     'higher threshold (e.g. 52% in men) could be considered before further investigation.',
                 '<sup>b</sup> Major criterion 2 may not be required with sustained absolute erythrocytosis ' +
-                    '(haemoglobin &gt; 18.5 g/dL in men or &gt; 16.5 g/dL in women, or haematocrit &gt; 55.5% in ' +
+                    '(hemoglobin &gt; 18.5 g/dL in men or &gt; 16.5 g/dL in women, or hematocrit &gt; 55.5% in ' +
                     'men or &gt; 49.5% in women) if major criterion 3 and the minor criterion are present.',
                 'Iron deficiency can mask erythrocytosis. WHO does not use the term "masked PV"; such cases are ' +
                     'MPN-NOS with close follow-up.'
@@ -1390,8 +1447,8 @@ referenceTopics.push({
         }) +
 
         refDiverge([
-            'Criterion 1 also accepts red cell mass &gt; 25% above mean normal predicted value. The haemoglobin ' +
-                'and haematocrit thresholds are the same.',
+            'Criterion 1 also accepts red cell mass &gt; 25% above mean normal predicted value. The hemoglobin ' +
+                'and hematocrit thresholds are the same.',
             'The major criteria are ordered differently: <i>JAK2</i> second, biopsy third. "First two major plus ' +
                 'the minor" is therefore threshold + mutation + low EPO, with no marrow needed. Under WHO, skipping ' +
                 'the biopsy needs footnote b\'s higher thresholds, which ICC also has.',
@@ -1407,8 +1464,8 @@ referenceTopics.push({
 referenceTopics.push({
     id: 'et',
     section: 'mpn',
-    title: 'Essential thrombocythaemia',
-    keywords: ['ET', 'essential thrombocythemia', 'thrombocythaemia', 'platelet', 'CALR', 'MPL', 'JAK2', 'staghorn'],
+    title: 'Essential thrombocythemia',
+    keywords: ['ET', 'essential thrombocythemia', 'thrombocythemia', 'platelet', 'CALR', 'MPL', 'JAK2', 'staghorn'],
     related: ['pre-pmf', 'pv', 'post-mpn-mf'],
     body: function () {
         return refBox({
@@ -1422,8 +1479,8 @@ referenceTopics.push({
                         'Bone marrow biopsy showing proliferation mainly of the megakaryocytic lineage, with ' +
                             'increased numbers of enlarged, mature megakaryocytes with hyperlobulated nuclei; no ' +
                             'significant increase or left shift in neutrophil granulopoiesis or erythropoiesis; very ' +
-                            'rarely a minor (grade 1) increase in reticulin fibres',
-                        'WHO criteria for <i>BCR::ABL1</i>-positive CML, polycythaemia vera, primary myelofibrosis and ' +
+                            'rarely a minor (grade 1) increase in reticulin fibers',
+                        'WHO criteria for <i>BCR::ABL1</i>-positive CML, polycythemia vera, primary myelofibrosis and ' +
                             'other myeloid neoplasms are not met',
                         '<i>JAK2</i>, <i>CALR</i> or <i>MPL</i> mutation'
                     ]
@@ -1473,7 +1530,7 @@ referenceTopics.push({
                         'Megakaryocytic proliferation and atypia, without reticulin fibrosis grade &gt; 1, ' +
                             'accompanied by increased age-adjusted bone marrow cellularity, granulocytic ' +
                             'proliferation, and (often) decreased erythropoiesis',
-                        'Not meeting criteria for CML, polycythaemia vera, essential thrombocythaemia, myelodysplastic ' +
+                        'Not meeting criteria for CML, polycythemia vera, essential thrombocythemia, myelodysplastic ' +
                             'neoplasms, or other defined myeloid neoplasms',
                         '<i>JAK2</i>, <i>CALR</i> or <i>MPL</i> mutation, or another clonal ' +
                             'marker<sup>b</sup>, or absence of reactive bone marrow fibrosis<sup>c</sup>'
@@ -1482,7 +1539,7 @@ referenceTopics.push({
                 {
                     label: 'Minor',
                     items: [
-                        'Anaemia not attributed to a comorbid condition',
+                        'Anemia not attributed to a comorbid condition',
                         'Leukocytosis &ge; 11 &times; 10<sup>9</sup>/L',
                         'Splenomegaly detected clinically and/or by imaging',
                         'LDH above the upper limit of the institutional reference range'
@@ -1498,7 +1555,7 @@ referenceTopics.push({
                 '<sup>b</sup> Without a driver mutation, look for other myeloid neoplasm mutations (<i>ASXL1</i>, ' +
                     '<i>EZH2</i>, <i>TET2</i>, <i>IDH1</i>, <i>IDH2</i>, <i>SRSF2</i>, <i>SF3B1</i>).',
                 '<sup>c</sup> Reactive grade 1 fibrosis: infection, autoimmune or other chronic inflammatory ' +
-                    'disorder, hairy cell leukaemia or other lymphoid neoplasm, metastatic malignancy, toxic ' +
+                    'disorder, hairy cell leukemia or other lymphoid neoplasm, metastatic malignancy, toxic ' +
                     '(chronic) myelopathy.'
             ]
         }) +
@@ -1532,7 +1589,7 @@ referenceTopics.push({
                     items: [
                         'Megakaryocytic proliferation and atypia, accompanied by reticulin and/or collagen fibrosis ' +
                             'grade 2 or 3',
-                        'Not meeting criteria for CML, polycythaemia vera, essential thrombocythaemia, myelodysplastic ' +
+                        'Not meeting criteria for CML, polycythemia vera, essential thrombocythemia, myelodysplastic ' +
                             'neoplasms, or other defined myeloid neoplasms<sup>b</sup>',
                         '<i>JAK2</i>, <i>CALR</i> or <i>MPL</i> mutation, or another clonal ' +
                             'marker<sup>c</sup>, or absence of reactive bone marrow fibrosis<sup>d</sup>'
@@ -1541,7 +1598,7 @@ referenceTopics.push({
                 {
                     label: 'Minor',
                     items: [
-                        'Anaemia not attributed to a comorbid condition',
+                        'Anemia not attributed to a comorbid condition',
                         'Leukocytosis &ge; 11 &times; 10<sup>9</sup>/L',
                         'Splenomegaly detected clinically and/or by imaging',
                         'LDH above the upper limit of the institutional reference range',
@@ -1554,10 +1611,10 @@ referenceTopics.push({
             notes: [
                 'Leukoerythroblastosis is the one minor criterion not in the prefibrotic box.',
                 '<sup>b</sup> MPN can show monocytosis and mimic CMML. A history of MPN excludes CMML; MPN marrow ' +
-                    'features and/or a <i>JAK2</i>, <i>CALR</i> or <i>MPL</i> mutation favour MPN with monocytosis.',
+                    'features and/or a <i>JAK2</i>, <i>CALR</i> or <i>MPL</i> mutation favor MPN with monocytosis.',
                 '<sup>c</sup> As for prefibrotic PMF: other myeloid neoplasm mutations may establish clonality.',
                 '<sup>d</sup> Reactive fibrosis: infection, autoimmune or other chronic inflammatory condition, hairy ' +
-                    'cell leukaemia or other lymphoid neoplasm, metastatic malignancy, toxic (chronic) myelopathy.'
+                    'cell leukemia or other lymphoid neoplasm, metastatic malignancy, toxic (chronic) myelopathy.'
             ]
         }) +
 
@@ -1566,7 +1623,7 @@ referenceTopics.push({
                 'myelofibrosis") and leukoerythroblastosis; the clonality criterion is numbered second.',
             'Splenomegaly must be palpable; WHO also accepts detection by imaging.',
             'The monocytosis footnote matches WHO\'s: a history of MPN excludes CMML, and a higher driver VAF ' +
-                'favours PMF with monocytosis.'
+                'favors PMF with monocytosis.'
         ]);
     }
 });
@@ -1587,14 +1644,14 @@ referenceTopics.push({
                 {
                     label: 'Required',
                     items: [
-                        'A previous diagnosis of WHO-defined polycythaemia vera',
+                        'A previous diagnosis of WHO-defined polycythemia vera',
                         'Bone marrow fibrosis of grade 2-3 on a scale of 0-3'
                     ]
                 },
                 {
                     label: 'Additional',
                     items: [
-                        'Anaemia (below the reference range for age, sex and altitude) or sustained loss of the ' +
+                        'Anemia (below the reference range for age, sex and altitude) or sustained loss of the ' +
                             'requirement for phlebotomy (without cytoreductive therapy) or for cytoreductive treatment ' +
                             'of erythrocytosis',
                         'Leukoerythroblastosis',
@@ -1613,15 +1670,15 @@ referenceTopics.push({
                 {
                     label: 'Required',
                     items: [
-                        'A previous diagnosis of WHO-defined essential thrombocythaemia',
+                        'A previous diagnosis of WHO-defined essential thrombocythemia',
                         'Bone marrow fibrosis of grade 2-3 on a scale of 0-3'
                     ]
                 },
                 {
                     label: 'Additional',
                     items: [
-                        'Anaemia (below the reference range for age, sex and altitude) and a &gt; 2 g/dL ' +
-                            'decrease from baseline haemoglobin',
+                        'Anemia (below the reference range for age, sex and altitude) and a &gt; 2 g/dL ' +
+                            'decrease from baseline hemoglobin',
                         'Leukoerythroblastosis',
                         'Increasing splenomegaly - palpable splenomegaly increased &gt; 50 mm from baseline (or on ' +
                             'imaging), or newly palpable',
@@ -1643,7 +1700,7 @@ referenceTopics.push({
 referenceTopics.push({
     id: 'cnl',
     section: 'mpn',
-    title: 'Chronic neutrophilic leukaemia',
+    title: 'Chronic neutrophilic leukemia',
     keywords: ['CNL', 'chronic neutrophilic', 'CSF3R', 'T618I', 'neutrophilia', 'SETBP1'],
     related: ['cml', 'cmml', 'mpn-u'],
     body: function () {
@@ -1655,10 +1712,10 @@ referenceTopics.push({
                         'neutrophils &ge; 80% of the WBCs; neutrophil precursors (promyelocytes, myelocytes, and ' +
                         'metamyelocytes) &lt; 10% of the WBCs; myeloblasts rarely observed; monocytes &lt; 10% of ' +
                         'the leukocytes; absolute monocytosis not meeting criteria for chronic myelomonocytic ' +
-                        'leukaemia; no dysgranulopoiesis',
+                        'leukemia; no dysgranulopoiesis',
                     'Bone marrow: hypercellular; neutrophil granulocytes increased in percentage and ' +
                         'number; neutrophil maturation appears normal; myeloblasts &lt; 5% of the nucleated cells',
-                    'Not meeting diagnostic criteria for CML, polycythaemia vera, essential thrombocythaemia, or ' +
+                    'Not meeting diagnostic criteria for CML, polycythemia vera, essential thrombocythemia, or ' +
                         'primary myelofibrosis, and exclusion of reactive neutrophilia',
                     'No evidence of disease-defining gene rearrangements such as in <i>PDGFRA</i>, <i>PDGFRB</i>, ' +
                         'or <i>FGFR1</i>, and no <i>PCM1</i>::<i>JAK2</i> fusion',
@@ -1670,7 +1727,7 @@ referenceTopics.push({
             }],
             notes: [
                 'Exclude a plasma cell neoplasm: G-CSF from neoplastic plasma cells can cause a neutrophilic ' +
-                    'leukaemoid reaction. Toxic granulation and Döhle bodies favour the reactive process.',
+                    'leukemoid reaction. Toxic granulation and Döhle bodies favor the reactive process.',
                 '<i>CSF3R</i> is mutated in &gt; 60% of CNL (vs &lt; 20% of MDS/MPN with neutrophilia), but its ' +
                     'absence does not exclude CNL. <i>ASXL1</i>, <i>TET2</i> and/or <i>DNMT3A</i> co-mutation is ' +
                     'nearly universal; <i>ASXL1</i> is adverse.',
@@ -1709,7 +1766,7 @@ referenceTopics.push({
                     label: 'All of',
                     ordered: true,
                     items: [
-                        'Presence of any one of: clinical and haematological features of an MPN (e.g. ' +
+                        'Presence of any one of: clinical and hematological features of an MPN (e.g. ' +
                             'splenomegaly, leukocytosis, thrombocytosis) in the absence of significant monocytosis ' +
                             'and significant eosinophilia; or bone marrow hypercellularity with ' +
                             'megakaryocytic hyperplasia and varying degrees of granulocytic and erythroid ' +
@@ -1783,7 +1840,7 @@ referenceTopics.push({
 referenceTopics.push({
     id: 'cmml',
     section: 'overlap',
-    title: 'Chronic myelomonocytic leukaemia',
+    title: 'Chronic myelomonocytic leukemia',
     keywords: ['CMML', 'monocytosis', 'monocyte', 'oligomonocytic', 'promonocyte', 'MD-CMML', 'MP-CMML'],
     related: ['blasts', 'pmf', 'dysplasia'],
     body: function () {
@@ -1798,7 +1855,7 @@ referenceTopics.push({
                             '(&ge; 10%) peripheral blood monocytosis',
                         'Blasts constitute &lt; 20% of the cells in the peripheral blood and bone ' +
                             'marrow<sup>a</sup>',
-                        'Not meeting diagnostic criteria of chronic myeloid leukaemia or other myeloproliferative ' +
+                        'Not meeting diagnostic criteria of chronic myeloid leukemia or other myeloproliferative ' +
                             'neoplasms<sup>b</sup>',
                         'Not meeting diagnostic criteria of myeloid/lymphoid neoplasms with eosinophilia and ' +
                             'tyrosine kinase gene fusions (e.g. <i>PDGFRA</i>, <i>PDGFRB</i>, <i>FGFR1</i>, or ' +
@@ -1822,7 +1879,7 @@ referenceTopics.push({
                 '<sup>a</sup> Blasts and blast equivalents include myeloblasts, monoblasts, and promonocytes.',
                 '<sup>b</sup> MPN can show monocytosis at presentation or later and can mimic CMML. A documented ' +
                     'history of MPN excludes CMML; MPN marrow features and/or a high burden of <i>JAK2</i>, ' +
-                    '<i>CALR</i> or <i>MPL</i> mutation favour MPN with monocytosis.',
+                    '<i>CALR</i> or <i>MPL</i> mutation favor MPN with monocytosis.',
                 '<sup>c</sup> To be specifically excluded in cases with eosinophilia.',
                 '<sup>d</sup> Morphological dysplasia in &ge; 10% of cells of the lineage in the bone marrow.',
                 '<sup>e</sup> See Table 2.13.',
@@ -1877,7 +1934,7 @@ referenceTopics.push({
                     {
                         label: 'Peripheral blood',
                         items: [
-                            'Anaemia (haemoglobin below the normal range)',
+                            'Anemia (hemoglobin below the normal range)',
                             'Thrombocytosis (platelet count &gt; 450 &times; 10<sup>9</sup>/L)',
                             'No or very rare blast cells'
                         ]
@@ -1929,7 +1986,7 @@ referenceTopics.push({
                 'Blasts &lt; 1% blood and &lt; 5% marrow, where WHO writes "no or very rare blast cells". No ' +
                     'co-mutation required; <i>JAK2</i> is supportive.',
                 'MDS-SF3B1 that later develops thrombocytosis is thrombocytotic progression of MDS-SF3B1, not this ' +
-                    'entity; anaemia and thrombocytosis must both be present at diagnosis.',
+                    'entity; anemia and thrombocytosis must both be present at diagnosis.',
                 '<i>SF3B1</i>-wildtype cases with &ge; 15% ring sideroblasts are MDS/MPN-RS-T, NOS. WHO calls them ' +
                     'MDS/MPN with ring sideroblasts and thrombocytosis and treats them as equivalent for management.'
             ]);
@@ -1941,7 +1998,7 @@ referenceTopics.push({
 referenceTopics.push({
     id: 'chip',
     section: 'overlap',
-    title: 'Clonal haematopoiesis (CHIP)',
+    title: 'Clonal hematopoiesis (CHIP)',
     keywords: ['CHIP', 'clonal hematopoiesis', 'ARCH', 'VAF', 'DNMT3A', 'TET2', 'ASXL1', 'VEXAS'],
     related: ['ccus', 'icus', 'cytopenias'],
     body: function () {
@@ -2112,7 +2169,7 @@ referenceTopics.push({
                     'An entity (ICD-O 9920/3) replacing "therapy-related" naming. The underlying neoplasm is ' +
                         'worked up as for de novo disease, and "post cytotoxic therapy" is appended to its name.',
                     'An MPN arising after therapy remains an MPN. MN-pCT takes precedence over mixed-phenotype ' +
-                        'and undifferentiated acute leukaemia.',
+                        'and undifferentiated acute leukemia.',
                     'Latency is usually within 10 years of last exposure; much longer latencies may be unrelated. ' +
                         'The alkylator/radiation (type 1) and topoisomerase II inhibitor (type 2) split blurs with ' +
                         'multi-agent therapy. PARP1 inhibitors are newly implicated; the role of hydroxyurea, ' +
@@ -2123,7 +2180,7 @@ referenceTopics.push({
                         '<i>PPM1D</i> truncations (~15%) follow platinum exposure. Chromosome 5 and/or 7 ' +
                         'abnormalities, <i>TP53</i> mutation or a complex karyotype carry a median survival under ' +
                         '1 year regardless of blast count.',
-                    'Pre-existing clonal haematopoiesis (<i>TP53</i>, <i>PPM1D</i>, <i>DNMT3A</i>, <i>ASXL1</i>, ' +
+                    'Pre-existing clonal hematopoiesis (<i>TP53</i>, <i>PPM1D</i>, <i>DNMT3A</i>, <i>ASXL1</i>, ' +
                         '<i>TET2</i>) is selected by therapy. Germline DNA damage response and Fanconi pathway ' +
                         'variants matter for donor selection.'
                 ]
@@ -2179,7 +2236,7 @@ referenceTopics.push({
                             'qualifies.',
                         '<i>CEBPA</i>: biallelic or single in-frame bZIP mutation. <i>RUNX1</i>-mutated AML is no ' +
                             'longer a type.',
-                        'Acute erythroid leukaemia (formerly pure erythroid): usually &ge; 80% erythroid with ' +
+                        'Acute erythroid leukemia (formerly pure erythroid): usually &ge; 80% erythroid with ' +
                             '&ge; 30% proerythroblasts and biallelic <i>TP53</i>; takes precedence over AML-MR.'
                     ]
                 }
@@ -2225,7 +2282,7 @@ referenceTopics.push({
 referenceTopics.push({
     id: 'aml-apl',
     section: 'aml',
-    title: 'Acute promyelocytic leukaemia (PML::RARA)',
+    title: 'Acute promyelocytic leukemia (PML::RARA)',
     keywords: ['APL', 'promyelocytic', 'PML::RARA', 't(15;17)', 'faggot', 'Auer', 'microgranular',
         'RARA', 'ZBTB16', 'DIC', 'coagulopathy'],
     related: ['aml-overview', 'blasts'],
@@ -2250,7 +2307,7 @@ referenceTopics.push({
             ],
             notes: [
                 'Abnormal promyelocytes count as blasts.',
-                'Microgranular variant: mimics acute myelomonocytic or monocytic leukaemia, with a high, rapidly ' +
+                'Microgranular variant: mimics acute myelomonocytic or monocytic leukemia, with a high, rapidly ' +
                     'rising WBC. A few granulated cells or faggot cells give it away; MPO is uniformly strong, and ' +
                     'CD34 and HLA-DR are typically negative.',
                 'Variant <i>RARA</i> translocations (~5%) include <i>ZBTB16</i>, <i>NPM1</i>, <i>NUMA1</i> and ' +
@@ -2453,7 +2510,7 @@ referenceTopics.push({
                 'Infants: most cases in the first three years, female predominance, without Down syndrome (Down ' +
                     'syndrome-associated proliferations are classified separately). Marked hepatosplenomegaly is ' +
                     'usual; fibrotic liver involvement can present as Budd-Chiari syndrome.',
-                'Fibrosis limits the aspirate and can falsely lower the blast percentage; the trephine is needed, ' +
+                'Fibrosis limits the aspirate and can falsely lower the blast percentage; the core biopsy is needed, ' +
                     'and FISH if the karyotype fails. Megakaryoblasts show blebs and can mimic lymphoblasts. ' +
                     'Cytoplasmic CD41/CD61 is better than surface staining; CD34, CD45, HLA-DR and MPO are negative.'
             ]
@@ -2539,7 +2596,7 @@ referenceTopics.push({
                         'A myeloid neoplasm with increased peripheral blood and/or bone marrow blasts ' +
                             '(may be &lt; 20%), or the presence of a myeloid sarcoma',
                         'Blasts express a myeloid immunophenotype, not fulfilling immunophenotypic criteria for ' +
-                            'mixed-phenotype acute leukaemia',
+                            'mixed-phenotype acute leukemia',
                         'Presence of a <i>KMT2A</i> rearrangement',
                         'Not fulfilling diagnostic criteria for myeloid neoplasm post cytotoxic therapy'
                     ]
@@ -2557,7 +2614,7 @@ referenceTopics.push({
                 'Usually monocytic, monoblastic or myelomonocytic, often with many promonocytes and NG2 (CSPG4) ' +
                     'expression. Extramedullary disease (gingiva, skin) is common. In children, ' +
                     '<i>KMT2A</i>::<i>MLLT3</i> and ::<i>MLLT10</i> can be megakaryoblastic with aspirate blasts ' +
-                    'below 20%; count on trephine immunohistochemistry.',
+                    'below 20%; count on core biopsy immunohistochemistry.',
                 'The commonest of more than 80 partners are <i>MLLT3</i>, <i>AFDN</i>, <i>ELL</i> and ' +
                     '<i>MLLT10</i>. The partner affects prognosis.'
             ]
@@ -2660,9 +2717,9 @@ referenceTopics.push({
                     'should prompt testing by break-apart FISH, RT-PCR or RNA sequencing (<i>NUP98</i>::<i>NSD1</i> ' +
                     'carries the ITD in 67-91%).',
                 'Children: megakaryoblastic in up to a third of those under 3 (especially <i>KDM5A</i>); ' +
-                    'erythroid leukaemias are often <i>NUP98</i>-rearranged; <i>NUP98</i>::<i>RARG</i> mimics APL ' +
+                    'erythroid leukemias are often <i>NUP98</i>-rearranged; <i>NUP98</i>::<i>RARG</i> mimics APL ' +
                     'without a <i>RARA</i> lesion.',
-                'Poor prognosis, worse with <i>FLT3</i>-ITD; up to half of refractory paediatric AML. There is no ' +
+                'Poor prognosis, worse with <i>FLT3</i>-ITD; up to half of refractory pediatric AML. There is no ' +
                     'post-cytotoxic-therapy exclusion.'
             ]
         }) +
@@ -2713,7 +2770,7 @@ referenceTopics.push({
                     'About 80% are CD34-negative, and a CD34−/HLA-DR− subset mimics APL by flow. Cytoplasmic NPM1 ' +
                     'immunohistochemistry also detects the rare non-exon-12 mutations.',
                 'Karyotype is normal in ~85%. Multilineage dysplasia (20-25%) has no prognostic effect. ' +
-                    '<i>FLT3</i>-ITD sets ELN risk: favourable without it or at a low allelic ratio, intermediate ' +
+                    '<i>FLT3</i>-ITD sets ELN risk: favorable without it or at a low allelic ratio, intermediate ' +
                     'at a high one.'
             ]
         }) +
@@ -2735,7 +2792,7 @@ referenceTopics.push({
     id: 'aml-cebpa',
     section: 'aml',
     title: 'AML with CEBPA mutation',
-    keywords: ['CEBPA', 'bZIP', 'biallelic', 'biCEBPA', 'smbZIP', 'TAD', 'germline', 'favourable'],
+    keywords: ['CEBPA', 'bZIP', 'biallelic', 'biCEBPA', 'smbZIP', 'TAD', 'germline', 'favorable'],
     related: ['aml-overview', 'aml-npm1', 'blasts'],
     body: function () {
         return refBox({
@@ -2753,7 +2810,7 @@ referenceTopics.push({
             }],
             notes: [
                 'Keeps the 20% blast requirement; below it, a <i>CEBPA</i>-mutated marrow remains MDS.',
-                'Biallelic or single in-frame bZIP (smbZIP-<i>CEBPA</i>); both carry the favourable prognosis, in ' +
+                'Biallelic or single in-frame bZIP (smbZIP-<i>CEBPA</i>); both carry the favorable prognosis, in ' +
                     'children and in adults up to 70. A single N-terminal TAD mutation does not qualify.',
                 'A biallelic result raises germline predisposition: 5-10% of bi<i>CEBPA</i> cases carry a germline ' +
                     'N-terminal variant, and familial disease is highly penetrant (median onset 24.5 years). ' +
@@ -2794,7 +2851,7 @@ referenceTopics.push({
                         '<i>FUS</i>::<i>ERG</i>, <i>MNX1</i>::<i>ETV6</i>, and <i>NPM1</i>::<i>MLF1</i>',
                     'Not fulfilling diagnostic criteria for AML with defining genetic abnormalities, ' +
                         'myelodysplasia-related AML, AML post cytotoxic therapy, or mixed-phenotype acute ' +
-                        'leukaemia'
+                        'leukemia'
                 ]
             }],
             notes: [
@@ -2803,12 +2860,12 @@ referenceTopics.push({
                 '<i>CBFA2T3</i>::<i>GLIS2</i>: cryptic inv(16)(p13.3q24), under age 5, often megakaryoblastic in ' +
                     'non-Down infants, with the RAM immunophenotype (strong CD56, HLA-DR and CD38 negative). ' +
                     'Adverse.',
-                '<i>KAT6A</i>::<i>CREBBP</i>: t(8;16), monocytic with erythrophagocytosis (70%), leukaemia cutis ' +
+                '<i>KAT6A</i>::<i>CREBBP</i>: t(8;16), monocytic with erythrophagocytosis (70%), leukemia cutis ' +
                     'and DIC. Neonatal cases may remit spontaneously.',
                 '<i>MNX1</i>::<i>ETV6</i>: cryptic t(7;12) of infancy, mistaken for del(12p) or del(7q) without ' +
                     'FISH; usually with trisomy 19.',
                 't(16;21) has two forms: <i>FUS</i>::<i>ERG</i> at p11.2;q22 (dismal) and ' +
-                    '<i>RUNX1</i>::<i>CBFA2T3</i> at q24;q22 (favourable).',
+                    '<i>RUNX1</i>::<i>CBFA2T3</i> at q24;q22 (favorable).',
                 '<i>RARG</i> fusions (<i>CPSF6</i>, <i>NUP98</i>, <i>PML</i>, <i>HNRNPC</i> partners) resemble APL ' +
                     'and resist ATRA.'
             ]
@@ -2866,7 +2923,7 @@ referenceTopics.push({
                         'Positive for at least two myeloid-associated immunophenotypic markers ' +
                             '(e.g. CD13, CD33, CD117)',
                         'Not fulfilling diagnostic criteria for AML types with defined genetic alterations, ' +
-                            'for mixed-phenotype acute leukaemia, or for myeloid neoplasm post cytotoxic therapy'
+                            'for mixed-phenotype acute leukemia, or for myeloid neoplasm post cytotoxic therapy'
                     ]
                 }],
                 notes: [
@@ -2876,7 +2933,7 @@ referenceTopics.push({
                     'Common mutations (<i>RUNX1</i> ~30%, <i>ASXL1</i> ~30%, <i>SRSF2</i> ~20%, <i>STAG2</i>) ' +
                         'often make the case AML-MR, which takes precedence.',
                     '<i>BCL11B</i> rearrangements (~30%), usually with <i>FLT3</i>-ITD (~85%), link this subtype ' +
-                        'to T/myeloid MPAL, early T-precursor ALL and acute undifferentiated leukaemia. Their ' +
+                        'to T/myeloid MPAL, early T-precursor ALL and acute undifferentiated leukemia. Their ' +
                         'significance is not yet settled.'
                 ]
             }) +
@@ -2926,7 +2983,7 @@ referenceTopics.push({
             }) +
 
             refBox({
-                title: 'Acute myelomonocytic leukaemia',
+                title: 'Acute myelomonocytic leukemia',
                 groups: [{
                     label: 'Essential',
                     items: [
@@ -2946,12 +3003,12 @@ referenceTopics.push({
             }) +
 
             refBox({
-                title: 'Acute monocytic leukaemia',
+                title: 'Acute monocytic leukemia',
                 groups: [{
                     label: 'Essential',
                     items: [
                         '&ge; 20% blasts and blast equivalents (promonocytes) in bone marrow and/or blood',
-                        '&ge; 80% of the leukaemic cells are monocytes and their precursors, ' +
+                        '&ge; 80% of the leukemic cells are monocytes and their precursors, ' +
                             'including monoblasts and promonocytes',
                         '&lt; 20% maturing granulocytic cells',
                         'Not fulfilling criteria for AML types with defining genetic abnormalities, or for ' +
@@ -2959,9 +3016,9 @@ referenceTopics.push({
                     ]
                 }],
                 notes: [
-                    'Formerly M5. Acute monoblastic leukaemia (&ge; 80% monoblasts) is an optional distinction. ' +
+                    'Formerly M5. Acute monoblastic leukemia (&ge; 80% monoblasts) is an optional distinction. ' +
                         'Extramedullary disease (gingiva, skin, CNS) is common.',
-                    'Separation from CMML depends on recognising promonocytes, which is poorly reproducible on ' +
+                    'Separation from CMML depends on recognizing promonocytes, which is poorly reproducible on ' +
                         'smears. By flow, promonocytes are CD14 weak or negative, CD36 weak, CD64 and HLA-DR strong, ' +
                         'and the monocytic:granulocytic ratio is higher than in CMML.',
                     'Nonspecific esterase may be weak or absent; the monocytic immunophenotype then carries the ' +
@@ -2971,7 +3028,7 @@ referenceTopics.push({
             }) +
 
             refBox({
-                title: 'Acute basophilic leukaemia',
+                title: 'Acute basophilic leukemia',
                 groups: [{
                     label: 'Essential',
                     items: [
@@ -2991,13 +3048,13 @@ referenceTopics.push({
                     'Very rare. Immature basophils are 20-80% of marrow cells; mature basophils are sparse; no ' +
                         'Auer rods.',
                     'Differentials: CML in blast phase, other AML with basophilia (<i>DEK::NUP214</i>, ' +
-                        '<i>BCR::ABL1</i>), and mast cell leukaemia (strong CD117; basophils are CAE-negative). A ' +
+                        '<i>BCR::ABL1</i>), and mast cell leukemia (strong CD117; basophils are CAE-negative). A ' +
                         'rare subtype in infant boys carries t(X;6)(p11;q23)/<i>MYB::GATA1</i>.'
                 ]
             }) +
 
             refBox({
-                title: 'Acute erythroid leukaemia',
+                title: 'Acute erythroid leukemia',
                 groups: [{
                     label: 'Essential',
                     items: [
@@ -3013,13 +3070,13 @@ referenceTopics.push({
                         'matters. Takes precedence over AML-MR.',
                     'Multi-hit <i>TP53</i> is characteristic, with complex karyotypes and loss of 17/17p, 5/5q ' +
                         'and 7/7q. p53 immunohistochemistry (overexpression or complete loss) is a useful adjunct.',
-                    'Reactive proerythroblast proliferations (B12 or folate deficiency, haemolysis) lack ' +
+                    'Reactive proerythroblast proliferations (B12 or folate deficiency, hemolysis) lack ' +
                         '<i>TP53</i> mutation and have a normal karyotype. Median survival is 2-4 months.'
                 ]
             }) +
 
             refBox({
-                title: 'Acute megakaryoblastic leukaemia',
+                title: 'Acute megakaryoblastic leukemia',
                 groups: [{
                     label: 'Essential',
                     items: [
@@ -3039,7 +3096,7 @@ referenceTopics.push({
                         'rearrangement.',
                     'Cytoplasmic CD41/CD61 is more specific than surface staining, where adherent platelets give ' +
                         'false positives. MPO is negative, CD13/CD117 often absent and CD45 weak, so small-blast ' +
-                        'cases mimic acute undifferentiated leukaemia, minimal differentiation or ALL. ' +
+                        'cases mimic acute undifferentiated leukemia, minimal differentiation or ALL. ' +
                         'Micromegakaryocytes are not counted as blasts. Reticulin fibrosis is typical.',
                     'Three groups: Down syndrome (a separate entity, excellent prognosis); other children ' +
                         '(&gt; 75% fusion-driven: <i>CBFA2T3::GLIS2</i>, <i>RBM15::MRTFA</i>, <i>NUP98::KDM5A</i>, ' +
@@ -3051,7 +3108,7 @@ referenceTopics.push({
 
             refDiverge([
                 'No subtypes: AML, NOS at &ge; 20% blasts and MDS/AML, NOS at 10-19%.',
-                'Acute erythroid leukaemia is classified as AML with mutated <i>TP53</i> (Table 21: "&ge; 20% ' +
+                'Acute erythroid leukemia is classified as AML with mutated <i>TP53</i> (Table 21: "&ge; 20% ' +
                     'blasts or meets criteria for pure erythroid leukemia").',
                 REF_ICC_THERAPY
             ]);
@@ -3087,7 +3144,7 @@ referenceTopics.push({
             notes: [
                 'A history of MDS or MDS/MPN is sufficient on its own, and a qualifying abnormality is sufficient ' +
                     'without one. Multilineage dysplasia alone does not qualify.',
-                'Acute erythroid leukaemia takes precedence.',
+                'Acute erythroid leukemia takes precedence.',
                 'Oligoblastic AML-MR (prior MDS, &lt; 30% marrow blasts, stable for &ge; 2 months) may be managed ' +
                     'like high-risk MDS.',
                 'Complex karyotype (Box 2.25, footnote a): only clonal abnormalities count, and a single ' +
@@ -3119,6 +3176,283 @@ referenceTopics.push({
             'A history of MDS or MDS/MPN is a qualifier ("progressing from MDS"), not a route in. Prior therapy ' +
                 'is also a qualifier.'
         ]);
+    }
+});
+
+
+/* ============================================================================
+   BONE MARROW FAILURE — the one section with no classification behind it
+
+   Neither WHO-HAEM5 nor ICC 2022 classifies these (they are not neoplasms), so
+   there is no criteria box to transcribe. Each topic is built from the full text
+   of the literature named in its `//` comment, read 2026-09, and every number
+   carries a refCite. The box is titled "Diagnostic criteria" where the other
+   sections say "WHO-HAEM5", and there is no ICC block: there is nothing to
+   diverge from. Written in US spelling from British-spelled sources, per
+   CLAUDE.md.
+============================================================================ */
+
+// Kulasekararaj A, et al. BSH guideline. Br J Haematol. 2024;204(3):784-804 —
+// the definition and diagnostic counts, the modified Camitta criteria, Table 3
+// (marrow features), Table 4 (differentials: splenomegaly, monocytopenia, ITP),
+// Table 5 (hg-score). DeZern AE, Churpek JE. Blood Adv. 2021;5(12):2660-2671 —
+// the cytogenetic and somatic findings, PNH frequency, the ≤ 40 inherited screen.
+// Young NS. N Engl J Med. 2018;379(17):1643-1656 (PDF in the author's
+// "Bone Marrow Template Publications" folder) — CD34, spliceosome and
+// multi-gene clones, DNMT3A/ASXL1, chromosome 7, associations, screening yield.
+// Bono E, et al. Leukemia. 2019;33(10):2495-2505 (PDF in the same folder) —
+// Tables 3-4 and the cutoff of 2; the two genetic rows BSH's Table 5 omitted;
+// dysplasia compatible with AA. Its own tables disagree on the lower blast band
+// (text and h-score 3-4%, hg-score table 2-4%); 3-4% is printed, with the note.
+// The same reading corrected MarrowDxBmf.js; see its header.
+referenceTopics.push({
+    id: 'aplastic-anemia',
+    section: 'bmf',
+    title: 'Aplastic anemia',
+    keywords: ['aplastic', 'AA', 'SAA', 'VSAA', 'Camitta', 'pancytopenia', 'hypocellular', 'PNH',
+        'marrow failure', 'anaemia', 'telomere', 'Fanconi'],
+    related: ['mds-h', 'cellularity', 'prca'],
+    body: function () {
+        return refBox({
+            title: 'Diagnostic criteria',
+            groups: [
+                {
+                    items: [
+                        'Pancytopenia, with at least two of: hemoglobin &lt; 10 g/dL; platelets &lt; 50 ×10⁹/L; ' +
+                            'neutrophils &lt; 1.5 ×10⁹/L',
+                        'Hypocellular bone marrow without an abnormal infiltrate or marrow fibrosis',
+                        'Other causes of pancytopenia with a hypocellular marrow excluded, including hypoplastic ' +
+                            'MDS, PNH and inherited bone marrow failure'
+                    ]
+                }
+            ],
+            notes: [
+                'Aspirate: hypocellular fragments and trails with prominent fat. Erythropoiesis reduced or absent; ' +
+                    'megakaryocytes and granulocytic cells markedly reduced or absent. Lymphocytes, plasma cells, ' +
+                    'macrophages and mast cells appear prominent.',
+                'Core biopsy: hypocellular throughout or patchy; in a patchy marrow, overall cellularity below ' +
+                    '30% excluding lymphocytes and plasma cells. Focal erythroid or granulocytic hyperplasia at ' +
+                    'one stage of maturation, and small lymphoid aggregates, may be seen.',
+                'Dyserythropoiesis and mild to moderate dysgranulopoiesis occur in aplastic anemia. ' +
+                    'Dysmegakaryopoiesis, severe dysgranulopoiesis, blasts, increased reticulin and ALIP favor MDS.',
+                'CD34+ cells are almost absent; a normal or increased CD34 count is not consistent with aplastic ' +
+                    'anemia.',
+                'Karyotype usually normal. Trisomy 8 and 6p copy-neutral LOH occur and do not indicate MDS ' +
+                    'without dysplasia; del(13q) is also reported in aplastic anemia, though it is WHO-presumptive ' +
+                    'for MDS and scores in the hg-score. Loss of chromosome 7 is the usual lesion of clonal ' +
+                    'evolution to MDS or AML; in a child it suggests MDS or an inherited syndrome.',
+                'Somatic mutations in 20-30%, at low VAF and in a limited set of genes (<i>DNMT3A</i>, ' +
+                    '<i>ASXL1</i>, <i>BCOR/BCORL1</i>, <i>PIGA</i>); a <i>DNMT3A</i> or <i>ASXL1</i> clone does ' +
+                    'not alter the diagnosis. Spliceosome mutations and multiple mutated genes favor MDS. A PNH ' +
+                    'clone is present in 50-70%, usually small.',
+                'Splenomegaly makes aplastic anemia very unlikely. Monocytopenia raises hairy cell leukemia or ' +
+                    'GATA2 deficiency.',
+                'Associations: seronegative hepatitis, eosinophilic fasciitis, thymoma; chemotherapy, radiation ' +
+                    'and benzene cause direct marrow damage.',
+                'Age 40 or younger: chromosome breakage and flow-FISH telomere length. An inherited cause is ' +
+                    'found in more than 25% of children and 5-15% of adults; the yield is higher in moderate or ' +
+                    'chronic disease, thrombocytopenia and macrocytic anemia.'
+            ]
+        }) +
+
+        refBox({
+            title: 'Severity (modified Camitta)',
+            groups: [
+                {
+                    label: 'Severe',
+                    items: [
+                        'Marrow cellularity &lt; 25%, or 25-50% with &lt; 30% residual hematopoietic cells',
+                        'At least two of: neutrophils &lt; 0.5 ×10⁹/L; platelets &lt; 20 ×10⁹/L; reticulocytes ' +
+                            '&lt; 60 ×10⁹/L (automated count)'
+                    ]
+                },
+                { label: 'Very severe', items: ['As severe, with neutrophils &lt; 0.2 ×10⁹/L'] },
+                { label: 'Non-severe', items: ['Not meeting criteria for severe or very severe disease'] }
+            ]
+        }) +
+
+        refH('Hypoplastic MDS score (hg-score)') +
+        refTable(['', 'Finding', 'Score'], [
+            ['Requisite', 'Marrow blasts and/or CD34+ cells ≥ 5%', '2'],
+            ['', 'Marrow blasts and/or CD34+ cells 3-4%', '1'],
+            ['', 'Fibrosis grade 2-3', '1'],
+            ['', 'Dysmegakaryopoiesis', '1'],
+            ['Co-criteria', 'Ring sideroblasts ≥ 15%', '2'],
+            ['', 'Ring sideroblasts 5-14%', '1'],
+            ['', 'Severe dysgranulopoiesis', '1'],
+            ['', 'Cytogenetic abnormality presumptive of MDS (WHO)', '2'],
+            ['', 'Mutation pattern specific for MDS (splicing factor, or <i>TET2</i>, <i>DNMT3A</i> or ' +
+                '<i>ASXL1</i> co-mutation)', '1']
+        ]) +
+        refP('A score of 2 or more is consistent with a myeloid neoplasm. At 0-1, outcomes match aplastic ' +
+            'anemia and a diagnosis of myeloid neoplasm should be withheld. The published hg-score table ' +
+            'prints the lower blast band as 2-4%; the source text and h-score use 3-4%.') +
+        refP('Where neither aplastic anemia nor hypoplastic MDS is established, hypoplastic ICUS is the ' +
+            'provisional diagnosis.') +
+
+        refCite('Kulasekararaj A, Cavenagh J, Dokal I, et al. Guidelines for the diagnosis and management of adult ' +
+            'aplastic anaemia: a British Society for Haematology guideline. <i>Br J Haematol</i>. 2024;204(3):784-804. ' +
+            'doi:10.1111/bjh.19236<br>' +
+            'DeZern AE, Churpek JE. Approach to the diagnosis of aplastic anemia. <i>Blood Adv</i>. ' +
+            '2021;5(12):2660-2671. doi:10.1182/bloodadvances.2021004345<br>' +
+            'Young NS. Aplastic anemia. <i>N Engl J Med</i>. 2018;379(17):1643-1656. doi:10.1056/NEJMra1413485<br>' +
+            'Bono E, McLornan D, Travaglino E, et al. Clinical, histopathological and molecular characterization of ' +
+            'hypoplastic myelodysplastic syndrome. <i>Leukemia</i>. 2019;33(10):2495-2505. ' +
+            'doi:10.1038/s41375-019-0457-1<br>' +
+            'Camitta BM, Rappeport JM, Parkman R, Nathan DG. Selection of patients for bone marrow transplantation ' +
+            'in severe aplastic anemia. <i>Blood</i>. 1975;45(3):355-363. doi:10.1182/blood.V45.3.355.355');
+    }
+});
+
+// Balasubramanian SK, et al. Haematologica. 2018;103(2):221-230 (Cleveland
+// Clinic, 62 cases) — the reticulocyte definition, the "sine qua non" erythroid
+// finding, the parvovirus morphology and the cause frequencies. Means RT. Blood.
+// 2016;128(21):2504-2509 (PDF in the author's "Bone Marrow Template
+// Publications" folder; its first page did not extract) — the < 1% erythroblast
+// line and the 5% early-form allowance, normal cellularity, blood counts,
+// Table 1 (classification), Table 2 (drugs), the MDS pointers (ring
+// sideroblasts, marked hypercellularity, abnormal karyotype), the workup, and
+// thymoma at 7-10% against Balasubramanian's 15%.
+referenceTopics.push({
+    id: 'prca',
+    section: 'bmf',
+    title: 'Pure red cell aplasia (PRCA)',
+    keywords: ['PRCA', 'red cell aplasia', 'erythroblastopenia', 'parvovirus', 'B19', 'thymoma', 'LGL',
+        'reticulocytopenia', 'Diamond-Blackfan'],
+    related: ['aplastic-anemia'],
+    body: function () {
+        return refBox({
+            title: 'Diagnostic criteria',
+            groups: [
+                {
+                    items: [
+                        'Normocytic, normochromic anemia with reticulocytopenia: absolute reticulocytes ' +
+                            '&lt; 10 ×10⁹/L (&lt; 1%)',
+                        'Erythroblasts absent or near absent (&lt; 1% of the marrow differential) in an otherwise ' +
+                            'normal marrow',
+                        'Normal cellularity, with normal granulocytic and megakaryocytic maturation'
+                    ]
+                }
+            ],
+            notes: [
+                'A few proerythroblasts or basophilic erythroblasts, up to 5%, may be seen. Reticulocytes above ' +
+                    '10 ×10⁹/L should prompt reconsideration.',
+                'White cell and platelet counts are generally normal; inflammation may lower the white count ' +
+                    'modestly. A mild relative lymphocytosis, lymphoid aggregates or plasma cells may be present.',
+                'Parvovirus B19: giant pronormoblasts with vacuolated cytoplasm and pseudopodia, suggestive but ' +
+                    'not diagnostic.',
+                'Ring sideroblasts or marked hypercellularity favor MDS. An abnormal karyotype indicates the ' +
+                    'myelodysplastic variant. Clonal lymphocytes indicate an associated lymphoproliferative ' +
+                    'disorder.',
+                'Causes in adults: idiopathic 52%, T-LGL leukemia 22%, thymoma 7-15%, parvovirus B19 6%. Also CLL ' +
+                    'and other lymphoproliferative disorders, myeloma and Waldenström macroglobulinemia, ' +
+                    'hypogammaglobulinemia, autoimmune disease, ABO-incompatible stem cell transplant (7.5% of ' +
+                    'such transplants), pregnancy, anti-erythropoietin antibodies, and drugs (phenytoin, ' +
+                    'azathioprine, isoniazid, valproic acid, rifampin, allopurinol). Median age 62.',
+                'Workup: T-cell receptor gene rearrangement, parvovirus B19 PCR on blood, cytogenetics, and chest ' +
+                    'CT for thymoma in adults without another cause.',
+                'It may precede aplastic anemia. Diamond-Blackfan anemia is the congenital form.'
+            ]
+        }) +
+        refCite('Balasubramanian SK, Sadaps M, Thota S, et al. Rational management approach to pure red cell ' +
+            'aplasia. <i>Haematologica</i>. 2018;103(2):221-230. doi:10.3324/haematol.2017.175810<br>' +
+            'Means RT Jr. Pure red cell aplasia. <i>Blood</i>. 2016;128(21):2504-2509. ' +
+            'doi:10.1182/blood-2016-05-717140');
+    }
+});
+
+// No consensus criteria exist. Jabbari-Zadeh F, et al. Case Rep Med. 2026
+// (with its literature review: fewer than 100 acquired cases, no megakaryocyte
+// cutoff, the association list, evolution to AA, the PNH clone). The ITP point
+// is BSH 2024, Table 4.
+referenceTopics.push({
+    id: 'aamt',
+    section: 'bmf',
+    title: 'Acquired amegakaryocytic thrombocytopenia (AAMT)',
+    keywords: ['AAMT', 'amegakaryocytic', 'megakaryocytes absent', 'thrombocytopenia', 'ITP'],
+    related: ['aplastic-anemia', 'megakaryocytes'],
+    body: function () {
+        return refBox({
+            title: 'Diagnostic criteria',
+            groups: [
+                {
+                    items: [
+                        'Isolated thrombocytopenia',
+                        'Megakaryocytes absent or near-absent, with erythroid and granulocytic lineages preserved',
+                        'Other causes excluded, including immune thrombocytopenia, MDS and aplastic anemia'
+                    ]
+                }
+            ],
+            notes: [
+                'No consensus criteria and no megakaryocyte count threshold are established; fewer than 100 ' +
+                    'acquired cases are reported.',
+                'Immune thrombocytopenia usually shows normal or increased megakaryocytes.',
+                'Associations: autoimmune disease, lymphoproliferative disorders, viral infection, toxins and drugs.',
+                'May evolve to aplastic anemia. A PNH clone may be present.',
+                'The congenital form (CAMT) is caused by <i>MPL</i> mutation.'
+            ]
+        }) +
+        refCite('Jabbari-Zadeh F, Basharat MM, Chin-Yee B, et al. Acquired amegakaryocytic thrombocytopenia with ' +
+            'evolution toward aplastic anemia treated with thrombopoietin receptor agonists: a case report. ' +
+            '<i>Case Rep Med</i>. 2026;2026:6274311. doi:10.1155/carm/6274311<br>' +
+            'Kulasekararaj A, Cavenagh J, Dokal I, et al. Guidelines for the diagnosis and management of adult ' +
+            'aplastic anaemia: a British Society for Haematology guideline. <i>Br J Haematol</i>. ' +
+            '2024;204(3):784-804. doi:10.1111/bjh.19236');
+    }
+});
+
+// Curtis BR. Hematology Am Soc Hematol Educ Program. 2017;2017(1):187-193 (US;
+// PDF in the author's "Bone Marrow Template Publications" folder) — the < 0.5
+// definition (Andrès writes ≤ 0.5; the US source decides), the drug list incl.
+// levamisole-adulterated cocaine, onset and recovery timing, Table 1 causes.
+// Andrès E, et al. J Clin Med. 2019;8(9):1351 — Table 3 (drug imputability) and
+// the marrow as a predictor of recovery (Julia et al, cited there).
+referenceTopics.push({
+    id: 'agranulocytosis',
+    section: 'bmf',
+    title: 'Agranulocytosis',
+    keywords: ['agranulocytosis', 'neutropenia', 'drug-induced', 'maturation arrest', 'clozapine',
+        'methimazole', 'antithyroid'],
+    related: ['aplastic-anemia'],
+    body: function () {
+        return refBox({
+            title: 'Diagnostic criteria',
+            groups: [
+                {
+                    items: [
+                        'Neutrophils &lt; 0.5 ×10⁹/L, with or without fever or infection',
+                        'Other lineages usually preserved',
+                        'Marrow: granulocytic precursors absent, or maturation arrested'
+                    ]
+                },
+                {
+                    label: 'Drug imputability',
+                    items: [
+                        'Onset during treatment or within 7 days of exposure',
+                        'Recovery to &gt; 1.5 ×10⁹/L within one month of stopping the drug',
+                        'Recurrence on re-exposure'
+                    ]
+                }
+            ],
+            notes: [
+                'Drugs cause two-thirds to three-quarters of cases with neutrophils &lt; 0.5 ×10⁹/L. Most often ' +
+                    'implicated: antithyroid drugs (methimazole, propylthiouracil), clozapine (about 1%), ' +
+                    'sulfasalazine, trimethoprim-sulfamethoxazole, beta-lactam antibiotics, vancomycin, ' +
+                    'ticlopidine and valganciclovir; levamisole-adulterated cocaine; metamizole (dipyrone) outside ' +
+                    'the US.',
+                'Onset usually 1-6 months after first exposure, and rapid on re-exposure. Recovery averages 9 days ' +
+                    '(range 9-24) after the drug is stopped.',
+                'Maturation arrest predicts recovery within 2-7 days; absent precursors, rarely before 14 days.',
+                'Differentials: sepsis and viral infection, vitamin B12 or copper deficiency, hypersplenism, T-LGL ' +
+                    'leukemia, autoimmune neutropenia, and MDS or acute leukemia in older patients.'
+            ]
+        }) +
+        refCite('Curtis BR. Non-chemotherapy drug-induced neutropenia: key points to manage the challenges. ' +
+            '<i>Hematology Am Soc Hematol Educ Program</i>. 2017;2017(1):187-193. ' +
+            'doi:10.1182/asheducation-2017.1.187<br>' +
+            'Andrès E, Villalba NL, Zulfiqar AA, et al. State of art of idiosyncratic drug-induced neutropenia ' +
+            'or agranulocytosis, with a focus on biotherapies. <i>J Clin Med</i>. 2019;8(9):1351. ' +
+            'doi:10.3390/jcm8091351');
     }
 });
 
@@ -3168,7 +3502,12 @@ const referenceForRule = {
     amlCebpa:     'aml-cebpa',
     amlTp53:      'aml-overview',
     amlMr:        'aml-mr',
-    aml:          'aml-diff'
+    aml:          'aml-diff',
+
+    aplasticAnemia:  'aplastic-anemia',
+    prca:            'prca',
+    amegakaryocytic: 'aamt',
+    agranulocytosis: 'agranulocytosis'
 };
 
 /* The FAMILY fallback, consulted when a rule id has no entry above.

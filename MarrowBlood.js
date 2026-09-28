@@ -320,7 +320,7 @@ const bloodDescriptorGroups = {
     // pseudoPelgerHuet and pseudoChediakHigashi are WHO-HAEM5 Table 2.10's
     // dysgranulopoiesis terms, offered on blood neutrophils exactly as on the
     // aspirate's myeloid list (they are the same cells one maturation later).
-    pbNeutDesc:  ['hypogranularForms', 'hypolobatedForms', 'pseudoPelgerHuet', 'hypersegmentedForms',
+    pbNeutDesc:  ['hypogranularForms', 'hyposegmentedForms', 'pseudoPelgerHuet', 'hypersegmentedForms',
                   'pseudoChediakHigashi', 'shiftToImmaturity', 'toxicChanges'],
     pbLymphDesc: ['lymphNoAtypical', 'smallMature', 'smallMatureAndLargeGranular', 'predominantlyLargeGranular',
                   'polymorphous', 'reactive', 'predominantlyCllLike', 'subsetCllLike', 'marginalZoneLike', 'hairyCellLike'],

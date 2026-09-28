@@ -48,7 +48,7 @@ const rbcPhotos = {
     },
     schistocytes: {
         file: 'images/rbc/schistocytes.jpg',
-        caption: "Haemolytic uraemic syndrome. May-Grünwald Giemsa.",
+        caption: "Hemolytic uremic syndrome. May-Grünwald Giemsa.",
         author: "Paulo Henrique Orlandi Mourao",
         licence: "CC BY-SA 3.0",
         licenceUrl: "https://creativecommons.org/licenses/by-sa/3.0",
@@ -57,7 +57,7 @@ const rbcPhotos = {
     },
     spherocytes: {
         file: 'images/rbc/spherocytes.jpg',
-        caption: "Haemolysis.",
+        caption: "Hemolysis.",
         author: "Prof. Osaro Erhabor",
         licence: "CC0",
         licenceUrl: "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
@@ -75,7 +75,7 @@ const rbcPhotos = {
     },
     sickleCells: {
         file: 'images/rbc/sickle-cells.jpg',
-        caption: "Sickle cell anaemia — haemoglobin S polymerisation.",
+        caption: "Sickle cell anemia — hemoglobin S polymerization.",
         author: "Paulo Henrique Orlandi Mourao",
         licence: "CC BY-SA 4.0",
         licenceUrl: "https://creativecommons.org/licenses/by-sa/4.0",

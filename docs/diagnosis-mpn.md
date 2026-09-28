@@ -43,6 +43,28 @@ nuclei"* was dropped while the number half was kept. What is scored now:
 | monocytes ≥10% (the CMML mimic) | *nothing* | **−2** |
 | anemia | **+1** | **−1** (see the registry) |
 
+**Then the second pass, because the first one ranked CML first on a reactive marrow with 1%
+metamyelocytes.** Every positive weight above had been priced against the myelodysplastic field and
+none against the reactive one, which is in the table as `noNeoplasm` and is where a mild neutrophilic
+leukocytosis and a trace left shift actually live. And "circulating immature granulocytes" was a
+boolean at > 0, so one metamyelocyte scored like a CML film.
+
+| finding | was | now |
+|---|---|---|
+| neutrophilic leukocytosis (`expects`) | +4 / −3 | **0** / −3; the magnitude ladder carries the positive |
+| circulating immature granulocytes | +3 on any | registry: **≥10% +3**, **<5% −3**, myelocyte peak **+2 / −1** |
+| basophils | ≥2% +2 | **>2%** +2 (above the counter's own [0, 2] range) |
+| myeloid predominance | +2 | **+1** |
+
+The immature-granulocyte thresholds are the classifications' own: WHO's CNL box (< 10%, "usually
+< 5%") and ICC's aCML (≥ 10%). The myelocyte peak is the CML chapter's "peaks in the proportions of
+myelocytes and segmented neutrophils", read as myelocytes > metamyelocytes on a counted, increased
+population. CMML's +2 moved to the same ≥ 10% line ("significantly increased in MP-CMML"), and PV's
+"some left shift" +1 was deleted: it is as true of a reactive marrow and was keeping PV on screen for
+cases with no blood count. Prefibrotic PMF's hypercellularity and myeloid predominance fell from +3 to
++1, and its leukocytosis and anemia points moved to ET's side of the pair: they separate PMF from ET,
+not from the reactive marrow they were letting it lead.
+
 **PV and ET were re-read the same way, and each turned up the identical shapes.**
 
 *Polycythaemia vera.* Its `expects` label promised panmyelosis and its predicate tested cellularity

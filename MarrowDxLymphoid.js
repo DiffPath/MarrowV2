@@ -153,7 +153,7 @@ const DX_LYMPHOID_SAMPLING = 'Lymphoma may involve the marrow focally, so a nega
    permanently unanswered GATE would make `supported` unreachable for these two
    rules forever, where a permanently quiet soft criterion leaves the bucket
    alone. */
-const dxLymphoidPhenotypeStep = ['immunophenotypic characterisation of the population by flow ' +
+const dxLymphoidPhenotypeStep = ['immunophenotypic characterization of the population by flow ' +
     'cytometry or immunohistochemistry', 0, 0, function () { return null; }];
 
 
@@ -260,7 +260,7 @@ dxRules.push(
                screen with "non-paratrabecular localisation (not met) −4"
                printed, which is the reader seeing the argument rather than its
                conclusion. */
-            ['non-paratrabecular localisation', 3, -4, function (f) {
+            ['non-paratrabecular localization', 3, -4, function (f) {
                 return dxNot(f.lymphoid.paratrabecular);
             }],
             ['a polymorphous or reactive-appearing population', 2, -2, function (f) {
@@ -351,7 +351,7 @@ dxRules.push(
                it is the pattern of follicular lymphoma above all, and its
                absence argues very little. The two weights answer the two
                different questions the kernel's note sets out. */
-            ['paratrabecular localisation', 4, -1, function (f) {
+            ['paratrabecular localization', 4, -1, function (f) {
                 return f.lymphoid.paratrabecular;
             }],
             dxLymphoidPhenotypeStep

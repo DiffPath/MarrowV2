@@ -1,23 +1,26 @@
 # Panel layout and report-side tables
 
 > Split out of the root `CLAUDE.md` so it is read on demand rather than loaded every
-> session. The scroll chain, the two header bars, the shared .dataTable.
+> session. The scroll chain, the two header bars, the report result tables.
 
 ## Report-side tables
-`.dataTable` (Template.css) is the base for the **CBC block**: fixed layout, dark header row
-whose first cell is the collapse toggle, name/value/unit columns (`.dataName` / `.dataValue` /
-`.dataUnit`, `.dataToggle` / `.dataChevron` / `.dataCaption`). Its collapse handler is delegated
-from `#rightPanelFinal` and keys on its wrapper `.cbcGroup`; CBC-specific styling (the two-up
-`.cbcGrid`, `.cbcDate`, and the H/L abnormal flags) stays under `.cbc*`.
+**Every result table is the old app's table**, reproduced byte for byte
+(`../Marrow/BoneMarrow.html:773-846`): a classless 440px fixed-layout table over 220/75/145
+columns, 10pt, black hairline borders, a caption cell, "Result", a third column, and a trailing
+`<br>` — **inline-styled end to end** (`COUNTER_TABLE_*` in MarrowReport.js) so a copy lands in
+Epic/Word exactly as rendered, which is the requirement that decided the format.
 
-**The differential tables do NOT use it.** They are the old app's tables reproduced byte for
-byte (`../Marrow/BoneMarrow.html:773-846`): a classless 440px fixed-layout table over
-220/75/145 columns, 10pt, black hairline borders, caption cell carrying the target
-("Peripheral Blood (200 cells)"), "Result", "Reference Range", M:E ratio last on the aspirate,
-a trailing `<br>` — **inline-styled end to end** (`COUNTER_TABLE_*` in MarrowCounter.js) so a
-copy lands in Epic/Word exactly as rendered, which is the requirement that decided the format.
-No Total row and no collapse control, matching the original; a `.dataTable` version with both
-existed and was replaced on that requirement.
+- **The differential counts**: caption carries the target ("Peripheral Blood (200 cells)"), third
+  column "Reference Range", M:E ratio last on the aspirate.
+- **The CBC** (MarrowCBC.js): one table per group (CBC, then Differential), stacked; caption carries
+  the collected date where there is one; third column "Units". An analyser-flagged value prints as
+  **bold** with its letter ("8.2 L"), both inline so both survive the clipboard.
+
+No Total row and no collapse control on either. The CBC used to be a screen-styled `.dataTable`
+block (dark header bar, tinted H/L rows, two tables side by side, a collapse toggle); it matched
+nothing else in the report and lost all of that on paste, so it was replaced the same way the
+differential's `.dataTable` version had been. The constants live in MarrowReport.js rather than
+MarrowCounter.js because PB.html loads the CBC without the counter.
 
 
 ## Panel layout

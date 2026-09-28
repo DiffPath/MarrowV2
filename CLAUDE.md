@@ -85,7 +85,7 @@ ranks, and `MarrowDxPanel.js` renders.
 | `MarrowDxAml.js` | acute myeloid leukaemia |
 | `MarrowDxPcn.js` | the plasma cell family: plasma cell neoplasm, MGUS, no evidence of a PCN. **Marrow-side criteria only, written without a pasted chapter** — the comments say what serum studies must still settle, and the rules should be read against the MGUS/myeloma chapters when they are pasted |
 | `MarrowDxCh.js` | the boundaries: CHIP, CCUS, ICUS, no neoplasm |
-| `MarrowDxBmf.js` | bone marrow failure: aplastic anemia and the three single-lineage aplasias (pure red cell aplasia, acquired amegakaryocytic thrombocytopenia, agranulocytosis). **The one family with no classification behind it** — neither WHO-HAEM5 nor ICC classifies a non-neoplasm, so no criteria box exists to paste and the `docs/who/` remedy is permanently unavailable. Loads after `MarrowDxCh` (it reads `dxExcludeDefinedNeoplasm` at load time) |
+| `MarrowDxBmf.js` | bone marrow failure: aplastic anemia and the three single-lineage aplasias (pure red cell aplasia, acquired amegakaryocytic thrombocytopenia, agranulocytosis). **The one family with no classification behind it** — neither WHO-HAEM5 nor ICC classifies a non-neoplasm, so no criteria box exists to paste and the `docs/who/` remedy is permanently unavailable. Read instead against the full-text literature (BSH 2024 and DeZern 2021 for AA, the Cleveland Clinic PRCA series, Andrès 2019), which the four `bmf` reference topics cite. Loads after `MarrowDxCh` (it reads `dxExcludeDefinedNeoplasm` at load time) |
 | `MarrowDxLymphoid.js` | the lymphoid axis: no infiltrate / benign lymphoid aggregates / involvement by a lymphoid neoplasm / indeterminate. **Phase 1 of three, and it names no entity** — a marrow does not classify a lymphoid neoplasm and this app records no flow cytometry at all, so the rules answer involvement and pattern and hand classification off in the comment. **The only family declaring `axis: 'lymphoid'`**, which is why `dxAxis` exists |
 
 **`MarrowDxLikelihood.js` is the one file keyed by input rather than by
@@ -364,6 +364,14 @@ pad silently drops to defaults for anyone with saved bindings.
   is fastest to use; the previous version's arrangement is not a target.
 - Classification nomenclature should name **both** WHO 5th edition (WHO-HAEM5) and
   ICC 2022 where they diverge.
+- **The template is US-based: American spelling and US terminology in everything a user sees**
+  (report text, UI labels, reference topics, image captions, Diagnosis cards). WHO-HAEM5 is
+  published in British spelling; when its text is transcribed into the app, the SPELLING is
+  Americanized (anemia, leukemia, hemoglobin, leukocyte, fiber, favor, -ize) and the wording is
+  kept. US terms over British ones: core biopsy, not trephine; smear, not film; CBC, not full
+  blood count. Exceptions: proper names (the WHO-HAEM5 abbreviation, *Haematologica*, *Br J
+  Haematol*) and the verbatim source files in `docs/who/`, which are never edited. Code comments
+  are not the template and are not swept.
 - PHI must never be persisted. The original deliberately excluded the raw CBC paste box
   and raw pasted NGS text from its saved snapshots; that rule is kept.
   **The marker is `class="noSave"` on the control itself** (`#pbCBC`, `#ngsPaste`, `#ancIscn`),
