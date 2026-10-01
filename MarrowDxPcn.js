@@ -66,7 +66,13 @@ dxRules.push(
             ['plasma cells at or above 10% of marrow cells', dxPlasmaAtLeast10]
         ],
         supports: [
-            ['plasma cells at or above 10% of marrow cells', 3, dxPlasmaAtLeast10],
+            /* +4, AND IT WAS +3. The defining count is rare in the field this rule
+               competes in, and at +3 a plasma-cell-rich marrow whose ISH had not
+               been done lost to ICUS on an anemia and a prior (synthetic-cohort run,
+               genetics resulted: 28 points of plasma cell neoplasm cases recovered,
+               no other presentation moved, including relative plasmacytosis in
+               aplastic anemia). */
+            ['plasma cells at or above 10% of marrow cells', 4, dxPlasmaAtLeast10],
             ['light-chain restriction', 3, function (f) { return f.plasma.clonal; }],
             /* The reading short of restriction: suggestive, so it scores a
                point and moves no gate - the clonality question stays open

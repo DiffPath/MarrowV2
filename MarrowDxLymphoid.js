@@ -386,8 +386,8 @@ dxRules.push(
             }
             const pattern = dxLymphoidPatternText(f);
             if (pattern) parts.push(`Sections show ${pattern}.`);
-            if (f.lymphoid.cd20Pct !== null) {
-                parts.push(`CD20 highlights the infiltrate (about ${dxPct(f.lymphoid.cd20Pct)}% ` +
+            if (f.lymphoid.cd20PctText) {
+                parts.push(`CD20 highlights the infiltrate (about ${f.lymphoid.cd20PctText}% ` +
                     `of cellularity).`);
             }
             /* THE BLOOD COUNT, QUOTED RATHER THAN CHARACTERISED. An absolute

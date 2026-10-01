@@ -1154,3 +1154,128 @@ and the aspirate's blast chip stores `adequate` for "not increased". A wrong gue
 it reads as "assessed, not cytopenic" and quietly removes a criterion from every case. The vignette
 harness caught exactly this; keep it pointed there.
 
+## Synthetic-cohort calibration (2026-10-01)
+
+The engine was run outside the browser on synthetic cohorts: the real `MarrowFindings.js` and every
+`MarrowDx*.js` file loaded into Node, with only the form-reading seam stubbed (toggle groups,
+descriptor lists, stain lists, counters, CBC rows, ancillary lists), and checked against the browser
+first (18 hand-built vignettes, identical top-six scores). 39 presentations, each drawn from
+literature-typical ranges with stains performed at realistic rates and each dysplasia row left
+untouched 15% of the time, in two modes: genetics pending, and genetics resulted. Scored as the top
+suggestion being one a hematopathologist would accept given what was entered.
+
+**What it is and is not.** The generator encodes its author's assumptions, so a weight fitted to it
+fits those assumptions. A free search over 500 weights found mostly that, and found disguised priors
+(a balanced cohort carries no prevalence, so priors were frozen; absence-side weights on common
+findings act as a prior and were barred). What was kept is only what a pasted source states, each
+measured on the real engine against a fresh cohort, per presentation, with no presentation allowed
+to get worse. Mean per-presentation accuracy on cohorts never used for discovery: 85.6% -> 88.5%
+(realistic forms), 89.0% -> 91.7% (every row answered).
+
+Changes, each sourced at the point of use:
+
+- **The three cytoses that exclude MDS** (ICC 2022: persistent WBC >= 13, monocytosis at the CMML
+  threshold, or platelets >= 450 except del(5q)/inv(3)) are -3 on every MDS rule. A weight, not a
+  gate: one CBC cannot show "persistent". `wbcOver13`'s label lost its CMML parenthetical to serve both.
+- **ET major criterion 2**, required on both accepted paths: megakaryocytes not increased -4; and
+  megakaryocytes described with neither the ET nor the PMF pattern -2 (the chapter: reactive
+  megakaryocytes are "normal in size or even smaller than normal and lack the characteristic
+  atypia"). Reactive thrombocytosis with genetics pending went from 3% to 69% correctly not called ET.
+- **Erythrocytosis at PV's threshold** -3 on both PMF stages (both boxes: not meeting PV criteria).
+- **Prefibrotic PMF**: "age 60 or over" removed (common to the whole field); normocellular -2
+  ("hypercellular, unlike most cases of essential thrombocythaemia").
+- **Plasma cells >= 10%** 3 -> 4 on the plasma cell neoplasm rule.
+- **CMML's comment is conditional on a clone** when dysplasia is assessed absent at >= 1.0 x10^9/L
+  (`definedBy`): the commonest over-call, reactive monocytosis, now reads "If cytogenetic and
+  molecular studies show a clonal abnormality, the findings would be consistent with ...".
+- **The MDS secondary-causes line names B12 and folate** when megaloblastic change accompanies other
+  erythroid features (MDS-LB's essential criterion; the "alone" case keeps mdsLB's own caution).
+
+Not changed, deliberately: MDS/MPN-SF3B1-T's anemia `for` (the search wanted +2; the rule records
+why it is +1), hypercellularity on MDS-LB/MDS-SF3B1 (this file names it as the legitimate +1), and
+every prior.
+
+**Still weak, and why.** Reactive monocytosis is still ranked CMML (its comment is now conditional);
+an untouched dysplasia row drops "no morphologic evidence of a myeloid neoplasm" to `unassessed`,
+so a normal marrow with one lineage unanswered can return no suggestion, or a one-point one; and the
+B12-deficiency presentation is called MDS-LB on every case. The last is open item 1 under MDS-LB
+above, and the simulation priced it: treating megaloblastic change ALONE as not establishing
+dyserythropoiesis recovers 25-30 points of that presentation for an 8-point loss on MDS-SF3B1 with
+genetics pending (its cases often name only megaloblastic change). Table 2.10 also lists ring
+sideroblasts under dyserythropoiesis, which would likely recover those. A decision, not yet taken.
+
+## Source paste history
+
+Moved verbatim from CLAUDE.md, where it loaded into every session. The standing rule it supports
+stays there: read the accepted paths before the numbers.
+
+**`docs/who/icc-2022-arber-blood.md` is the whole ICC paper, pasted by the author.** It
+replaced the earlier web fetch (`…-fetched.md`, deleted) whose paraphrased prose made the MPN
+section unusable. The paste settled both questions the fetch could not: **ICC's pre-PMF box
+keeps the "absence of reactive bone marrow reticulin fibrosis" limb** (numbered major 2 rather
+than WHO's 3), so triple-negative PMF stands in both classifications — and the −17 discrepancy
+is closed, since Table 25 prints "−17/add(17p) or del(17p)", which the abnormality vocabulary's
+`del17p` key ("del(17p) / loss of 17p") already carries; `MR_CYTO_ICC` was correct as written.
+The MPN reference topics now each carry an ICC block read against the paste, and CNL and MPN-U —
+ranked Dx entities that had no criteria page — gained topics from its Tables 6 and 9. Both WHO
+chapters have since been pasted too (`docs/who/mpn-cnl.md` with Box 2.03, `docs/who/mpn-nos.md`
+with Box 2.14) and lead their topics.
+
+**Every source pasted so far has corrected the text written from memory before it — ten for
+ten, and NINE of the ten errors were in the *shape* of a rule rather than in a threshold.**
+PMF's was the most expensive: major criterion 3 is a three-way disjunction ending in a negative
+("…or absence of reactive bone marrow fibrosis"), the rule had it as a bare driver-mutation
+requirement, and triple-negative PMF — 5-10% of cases by the chapter's own figures — was therefore
+`excluded` from the differential outright. Table 2.03 said a marrow's grade is the highest present
+in ≥ 30% of the marrow area, where the reference topic had claimed the "overall" grade and "not its
+worst field". The CCUS chapter accepted **a clonal chromosomal abnormality** in place of a driver
+mutation, which the boundary written from memory did not — and revealed `dxChRiskText()` printing
+the CHIP chapter's progression-risk gene list on the CCUS comment (the CCUS chapter publishes a
+different one; now split per entity). Box 2.19 is the newest: the CMML topic's reconstructed box
+had appended "or for AML" to an essential criterion that reads "not meeting diagnostic criteria of
+CML or other MPNs", and had closed an open "e.g." fusion list — shape errors both, though the
+*rule* (written with the box in hand before the paste was lost) was correct throughout. Box 2.14
+(MPN-NOS) repeated PMF's exact error one rule over: the clonality criterion is "driver mutations
+… **or another clonal marker**" in both classifications, and the `mpnU` rule had gated on the
+bare driver limb (fixed: `dxMpnUClonality`). Box 2.21 (MDS/MPN-SF3B1-T) is the newest: the
+rule's divergence string had the ring-sideroblast direction **backwards** and a WHO VAF floor
+from nowhere — WHO requires ≥ 15% ring sideroblasts and states no floor; it is ICC that admits
+RS-free cases at VAF > 10% — and that chapter also disagrees with itself (prose vs box on
+whether the *JAK2* co-mutation is desirable or criterial), which the topic transcribes rather
+than resolves. The MN-pCT chapter (`docs/who/mn-pct.md`) is the newest: three code comments had
+called prior cytotoxic therapy "a qualifier in both classifications", when **WHO-HAEM5 keeps
+MN-pCT as an entity** (ICD-O 9920/3, its own essential criteria, three named subtypes) — it is
+ICC that demoted it to a qualifier. A shape error again, though confined to comments: the
+qualifier-appending *code* (`dxAmlQualifiers`) was behaviourally correct on both sides, and its
+`mn-pct` topic sits in the overlap section as the target of every family box's exclusion.
+Three pastes corrected nothing — the AML introduction, the CNL chapter, and the
+APL chapter — and all prove the same rule from the other side: their encodings were Khoury-,
+ICC-paste- and table-sourced rather than from memory. **Read the accepted paths before the
+numbers.** **The per-entity AML chapters are all pasted** (`docs/who/aml-*.md` — the
+introduction, AML-MR with Box 2.25, and the sixteen entity chapters), each with its own reference
+topic and its rule read against the box. With them the docs/who library covers **every myeloid
+entity the Diagnosis tab ranks** from a pasted primary source (the plasma cell family,
+`MarrowDxPcn.js`, is the one exception: written marrow-side from no pasted chapter, and waiting
+for its MGUS/myeloma chapters) — including the differentiation family, whose
+first subtype box (minimal differentiation) put the residual `aml` rule under a source at last:
+it now yields to AML-MR routes (the box excludes the defined-genetic family, which contains
+AML-MR) and lost its +1 therapy support like its siblings. Eight of the family's subtype boxes
+are pasted (M0/M1/M2, myelomonocytic, monocytic, basophilic, erythroid, megakaryoblastic), all
+in the one `aml-diff` topic; every one confirmed the residual rule's shape except two edges:
+**acute erythroid leukaemia carries NO ≥ 20% blast floor** — its inputs (erythroid predominance,
+proerythroblast %) are not collected, so it is out of scope rather than mis-gated, and ICC
+classifies it within AML with mutated *TP53* (Table 21) rather than in a residual at all — and
+**megakaryoblastic is the one box excluding an MPN history by name** (MPN in blast phase), a
+criterion the other boxes affirmatively lack and which therefore stays out of the family rule. The sweep's end state: the +1 "prior
+cytotoxic therapy" support survives ONLY on amlTp53, whose ICC framing keeps therapy-related
+cases inside the category by name.
+**WHO's AML chapter
+introduction is pasted** (`docs/who/aml-introduction.md`) — it confirmed the AML rules' encoded
+structure rather than correcting it (the rules were built from Khoury's own tables, not memory):
+blast cut-offs gone except *BCR::ABL1* and *CEBPA*, the eight MR genes verbatim, *RUNX1* dropped,
+morphology-alone removed from AML-MR. **The AML-MR chapter and Box 2.25 have since been pasted**
+(`docs/who/aml-mr.md`) and settled the intro's one ambiguity in the rule's favour — a bare
+history of MDS/MDS-MPN IS its own route in — while its "absence of" list corrected the rule at
+the edges: prior cytotoxic therapy had been scored +1 *toward* AML-MR when the box excludes it
+(clause deleted; not moved to `excludes`, since ICC keeps such cases with a qualifier), and the
+MPN-history exclusion was missing (added, mirroring CMML's footnote-b logic).

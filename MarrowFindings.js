@@ -1881,9 +1881,23 @@ function findingLymphoid() {
            architectural the H&E row may not have; the rest are single markers. */
         cd20Diffuse: findingStainSays('cd20', ['Diffuse infiltrate'],
             ['Interstitially scattered']),
+        /* A RANGE IS AN ANSWER, as for ring sideroblasts: it used to be dropped,
+           so "10 to 15%" read as no percentage at all. The one rule question is
+           "below 20%", which a range answers wherever both ends fall on the same
+           side of it (the low end then decides as any value in it would); one
+           that straddles 20 stays unknown. The text is kept separately so the
+           comment quotes the range as entered rather than its low end. */
         cd20Pct: (function () {
             const p = findingFirst(stainPercent('coreIhc', 'cd20'), stainPercent('clotIhc', 'cd20'));
-            return p && !p.range ? findingNumber(p.value) : null;
+            if (!p) return null;
+            if (!p.range) return findingNumber(p.value);
+            const ends = String(p.value).split('-').map(findingNumber);
+            if (ends[0] === null || ends[1] === null) return null;
+            return ends[0] < 20 && ends[1] >= 20 ? null : ends[0];
+        })(),
+        cd20PctText: (function () {
+            const p = findingFirst(stainPercent('coreIhc', 'cd20'), stainPercent('clotIhc', 'cd20'));
+            return p ? String(p.value) : null;
         })(),
         /* B cells coexpressing CD5 — the finding that takes a small B-cell
            infiltrate out of the reactive column, whatever it turns out to be. */
@@ -2078,7 +2092,9 @@ function marrowFindings() {
     /* The clinical block, read once — `counts` needs the sex to resolve PV's
        thresholds, so it cannot be assembled independently of it. */
     const clinical = {
-        sex: ancClinical('ancSex') || null,
+        /* The Ancillary chip when someone set it, else the CBC paste's demographics
+           line - the chip is off screen, so this is where sex actually comes from. */
+        sex: ancClinical('ancSex') || (typeof cbcPatientSex === 'function' ? cbcPatientSex() : null) || null,
         splenomegaly: findingFromToggle('ancSpleen', ['palpable'], ['absent']),
         ldhElevated: findingFromToggle('ancLdh', ['elevated'], ['normal']),
         epoSubnormal: findingFromToggle('ancEpo', ['subnormal'], ['normal', 'elevated'])
@@ -2136,9 +2152,22 @@ function marrowFindings() {
 
         ringSideroblasts: {
             state: toggleGroupValue(stainId('aspStain', 'iron', 'rings')) || null,
+            /* A RANGE IS AN ANSWER TOO. It used to be discarded outright, so
+               "30 to 35%" reached the rules as "present, not quantified" and
+               MDS-SF3B1 lost its ≥ 15% substitution on a case that plainly met
+               it. The criteria only ever ask about 5% and 15%, so a range
+               answers them wherever both ends fall on the same side of both
+               (its low end then decides exactly as any value in it would), and
+               stays unknown where it straddles one: "10 to 20%" is not below
+               15%, and rounding it to its low end would say that it was. */
             pct: (function () {
                 const p = stainPercent('aspStain', 'iron');
-                return p && !p.range ? findingNumber(p.value) : null;
+                if (!p) return null;
+                if (!p.range) return findingNumber(p.value);
+                const ends = String(p.value).split('-').map(findingNumber);
+                if (ends[0] === null || ends[1] === null) return null;
+                const straddles = [5, 15].some(function (t) { return ends[0] < t && ends[1] >= t; });
+                return straddles ? null : ends[0];
             })()
         },
 

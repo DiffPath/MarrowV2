@@ -330,3 +330,19 @@ silently fails every cytopenia gate. And **a descriptor list cannot be cleared b
 NodeList**: `renderDescriptorList` rebuilds the list on every change, so the collection is detached
 after the first clear — re-query each time.
 
+
+## The MPN comments (`dxMpnComment`)
+
+CML, PV, ET and both PMF stages build their own comment instead of falling back to the generic
+one, whose opening sentence is the MDS one (dysplasia and blasts). On these entities that sentence
+said nothing ("Blasts are not increased (1%)." was the whole findings statement for PV) or the wrong
+thing (CML's small hypolobated megakaryocytes, a dysplastic descriptor on the form, printed as
+"Megakaryocytic dysplasia is present"). Each comment now states what decided it: the blood count
+(erythrocytosis, thrombocytosis, leukocytosis with a myelocyte peak and basophilia, anemia, a
+leukoerythroblastic picture), the cellularity, the megakaryocyte morphology as entered, the reticulin
+grade, and the blasts, each only when the case has it.
+
+Recommendations follow the classification, at most two: quantitative BCR::ABL1 RT-PCR for CML; a
+serum erythropoietin level for PV; BCR::ABL1 testing for ET and PMF; driver-mutation testing only
+when no molecular study is already pending (the pending line covers it); and, for ET and both PMF
+stages, a reticulin stain when no grade is recorded, since the grade is what separates the three.

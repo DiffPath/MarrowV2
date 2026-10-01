@@ -625,8 +625,17 @@ dxRules.push(
            make it so, not the case. */
         definedBy: {
             finding: function (f) {
-                if (f.counts.monocytosisNeedsClonality !== true) return true;
-                return dxCmmlClonal(f);
+                if (f.counts.monocytosisNeedsClonality === true) return dxCmmlClonal(f);
+                /* AT >= 1.0 THE CLONE BECOMES THE QUESTION ONCE DYSPLASIA IS ASSESSED
+                   ABSENT. One of three desirable criteria suffices there - dysplasia,
+                   a clone, or monocyte partitioning - and this form records no flow
+                   cytometry, so with no dysplasia the clone is the one left that can
+                   answer it. Without this the comment asserted CMML flatly on a
+                   blood monocytosis with a bland marrow and the studies pending,
+                   which is the reactive monocytosis this entity is most often
+                   confused with (the synthetic-cohort run's commonest over-call). */
+                if (f.dysplasia.any === false) return dxCmmlClonal(f);
+                return true;
             },
             phrase: 'a clonal abnormality',
             study: 'cytogenetic and molecular'

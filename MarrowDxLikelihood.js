@@ -411,13 +411,55 @@ const DX_WBC_SOURCE = 'WHO-HAEM5 Chronic myeloid leukemia — "leukocytosis (whi
    at this rung — 13 is far below that entity's range, so its lowest meaningful rung
    stays 25. */
 dxLikelihood.wbcOver13 = {
-    label: 'white cell count >=13 x10^9/L (myeloproliferative CMML)',
+    label: 'white cell count >=13 x10^9/L',
     kind: 'case',
     source: 'WHO-HAEM5 MDS/MPN and CMML — "a white blood cell count cut-off point of 13 × 10^9/L ' +
-        '{ 7986717 }, has been substantiated in multiple studies"; MP-CMML is 39-63% of CMML.',
+        '{ 7986717 }, has been substantiated in multiple studies"; MP-CMML is 39-63% of CMML. ' +
+        'ICC 2022 (MDS) — "persistent leukocytosis (WBC ≥ 13.0 × 10^9/L ...) ... at the time of ' +
+        'initial diagnosis excludes MDS and warrant classification as MDS/MPN or MPN."',
     ladder: 'wbcMagnitude',
     test: function (f) { return dxAtLeast(f.counts.wbc, 13); },
-    entity: { cmml: { for: 2, against: 0 } }
+    entity: {
+        cmml: { for: 2, against: 0 },
+        /* THE MDS/MPN BOUNDARY, which no MDS rule read. ICC states it as an
+           exclusion; it is a weight and not a gate because "persistent" is not
+           something one CBC can show, and a reactive leukocytosis at the time of
+           the biopsy is common. -3 is the price of a finding that would exclude
+           the entity if sustained. Found by the synthetic-cohort run, where
+           leukocytic reactive marrows with an untouched dysplasia row were being
+           offered MDS-LB; the same three cytoses are weighted below. */
+        mdsLB: { for: -3, against: 0 },
+        mdsIB1: { for: -3, against: 0 },
+        mdsIB2: { for: -3, against: 0 },
+        mdsF: { for: -3, against: 0 },
+        mdsH: { for: -3, against: 0 },
+        mdsSf3b1: { for: -3, against: 0 },
+        mdsTp53: { for: -3, against: 0 },
+        mds5q: { for: -3, against: 0 }
+    }
+};
+
+/* MONOCYTOSIS AT THE CMML THRESHOLD, read by the MDS rules only. CMML scores the
+   same finding as its own defining clause, so it is not weighted here. The ICC
+   sentence quoted on wbcOver13 names it as the second of the three cytoses that
+   exclude MDS; WHO reaches the same place through CMML's own criteria. */
+dxLikelihood.monocytosisCmml = {
+    label: 'monocytosis at the CMML threshold (>=10% and >=0.5 x10^9/L)',
+    kind: 'case',
+    source: 'ICC 2022 (MDS) — "monocytosis (monocytes ≥ 10% of leukocytes and absolute monocyte ' +
+        'count ≥ 0.5 × 10^9/L) at the time of initial diagnosis excludes MDS and warrant ' +
+        'classification as MDS/MPN or MPN."',
+    test: function (f) { return f.counts.monocytosis; },
+    entity: {
+        mdsLB: { for: -3, against: 0 },
+        mdsIB1: { for: -3, against: 0 },
+        mdsIB2: { for: -3, against: 0 },
+        mdsF: { for: -3, against: 0 },
+        mdsH: { for: -3, against: 0 },
+        mdsSf3b1: { for: -3, against: 0 },
+        mdsTp53: { for: -3, against: 0 },
+        mds5q: { for: -3, against: 0 }
+    }
 };
 
 dxLikelihood.wbcOver25 = {
@@ -562,7 +604,15 @@ dxLikelihood.erythrocytosis = {
         '(> 49% in men, > 48% in women)".',
     ladder: 'erythrocytosisMagnitude',
     test: function (f) { return f.counts.erythrocytosis; },
-    entity: { pv: { for: 3, against: 0 } }
+    entity: {
+        pv: { for: 3, against: 0 },
+        /* Both PMF boxes require "not meeting WHO criteria for ... PV", and an
+           erythrocytosis at PV's threshold is the half of those criteria a count
+           can show - the mirror of ET's hard exclusion, kept a weight because the
+           PMF boxes word it as a criterion set rather than a count. */
+        prePmf: { for: -3, against: 0 },
+        pmf: { for: -3, against: 0 }
+    }
 };
 
 dxLikelihood.erythrocytosisSustained = {
@@ -615,7 +665,17 @@ dxLikelihood.thrombocytosis = {
            clause. */
         mds5q: { for: 0, against: 0 },
         mdsMpnSf3b1T: { for: 0, against: 0 },
-        pv: { for: 0, against: 0 }
+        pv: { for: 0, against: 0 },
+        /* The third cytosis that excludes MDS (ICC 2022: "thrombocytosis (platelets
+           ≥ 450 × 10^9/L, except in cases meeting criteria for MDS with del(5q) or
+           with inv(3q)/t(3;3)…)"). mds5q is the stated exception and keeps its own
+           +3; mdsSf3b1 already excludes on it outright (MDS/MPN-SF3B1-T instead). */
+        mdsLB: { for: -3, against: 0 },
+        mdsIB1: { for: -3, against: 0 },
+        mdsIB2: { for: -3, against: 0 },
+        mdsF: { for: -3, against: 0 },
+        mdsH: { for: -3, against: 0 },
+        mdsTp53: { for: -3, against: 0 }
     }
 };
 

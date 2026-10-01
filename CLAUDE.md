@@ -19,13 +19,12 @@ Author: Michael Moravek, MD. Not for clinical use.
 ## Running & developing
 
 - **No build step, no bundler, no package manager, no tests.** Pure static HTML/CSS/vanilla JS.
-- **`images/rbc/` is the only binary content** — vendored photomicrographs for the reference
-  section's red cell atlas, ~3MB. Vendored and never hotlinked: the app must work from `file://`
-  offline and must make no outbound request from a screen that has patient data on it. The
-  FontAwesome kit in the `<head>` is the one remaining exception and predates this.
+- **`images/` and `vendor/fontawesome/` are the only binary content** — the photomicrographs for the reference
+  section's red cell atlas and ring sideroblasts topic (~6MB) and the icon fonts (~1MB). Vendored and never hotlinked: the app must work from `file://`
+  offline and must make no outbound request from a screen that has patient data on it.
 - To run: open `Marrow.html` (or `Liver.html`) directly in a browser (or serve the folder with any
   static server, e.g. `python -m http.server`, if you need a real origin for clipboard APIs).
-- The only external dependency is a FontAwesome kit loaded from a CDN (`<script>` in the `<head>`).
+- No external dependency: FontAwesome Free 6 is vendored in `vendor/fontawesome/` (it replaced a CDN kit, so the icons load offline too).
 - "Test" by loading the page and clicking through the tabs; check the browser console.
 
 
@@ -96,18 +95,6 @@ files and before the engine**: its audit checks every entity weight against the 
 (a weight naming no rule is otherwise a typo that never fires and never complains), and the engine
 calls into it from `dxEvaluate`.
 
-**`docs/who/icc-2022-arber-blood.md` is the whole ICC paper, pasted by the author.** It
-replaced the earlier web fetch (`…-fetched.md`, deleted) whose paraphrased prose made the MPN
-section unusable. The paste settled both questions the fetch could not: **ICC's pre-PMF box
-keeps the "absence of reactive bone marrow reticulin fibrosis" limb** (numbered major 2 rather
-than WHO's 3), so triple-negative PMF stands in both classifications — and the −17 discrepancy
-is closed, since Table 25 prints "−17/add(17p) or del(17p)", which the abnormality vocabulary's
-`del17p` key ("del(17p) / loss of 17p") already carries; `MR_CYTO_ICC` was correct as written.
-The MPN reference topics now each carry an ICC block read against the paste, and CNL and MPN-U —
-ranked Dx entities that had no criteria page — gained topics from its Tables 6 and 9. Both WHO
-chapters have since been pasted too (`docs/who/mpn-cnl.md` with Box 2.03, `docs/who/mpn-nos.md`
-with Box 2.14) and lead their topics.
-
 **The WHO/ICC source text lives in `docs/who/*.md`, verbatim.** Fifteen WHO chapters and tables —
 the whole MDS family, clonal haematopoiesis with Table 2.02, MDS/MPN with CMML, four MPN entities
 (CML, PV, ET, PMF — the last carrying both the prefibrotic and the fibrotic criteria box), and
@@ -115,64 +102,12 @@ Table 2.03, the myelofibrosis grading system — plus the full ICC paper. Never 
 summarise them; correct the code against them. The MDS-family ten were recovered from session
 transcripts after being lost to a context clear, which is the reason they are in the repo at all.
 
-**Every source pasted so far has corrected the text written from memory before it — ten for
-ten, and NINE of the ten errors were in the *shape* of a rule rather than in a threshold.**
-PMF's was the most expensive: major criterion 3 is a three-way disjunction ending in a negative
-("…or absence of reactive bone marrow fibrosis"), the rule had it as a bare driver-mutation
-requirement, and triple-negative PMF — 5-10% of cases by the chapter's own figures — was therefore
-`excluded` from the differential outright. Table 2.03 said a marrow's grade is the highest present
-in ≥ 30% of the marrow area, where the reference topic had claimed the "overall" grade and "not its
-worst field". The CCUS chapter accepted **a clonal chromosomal abnormality** in place of a driver
-mutation, which the boundary written from memory did not — and revealed `dxChRiskText()` printing
-the CHIP chapter's progression-risk gene list on the CCUS comment (the CCUS chapter publishes a
-different one; now split per entity). Box 2.19 is the newest: the CMML topic's reconstructed box
-had appended "or for AML" to an essential criterion that reads "not meeting diagnostic criteria of
-CML or other MPNs", and had closed an open "e.g." fusion list — shape errors both, though the
-*rule* (written with the box in hand before the paste was lost) was correct throughout. Box 2.14
-(MPN-NOS) repeated PMF's exact error one rule over: the clonality criterion is "driver mutations
-… **or another clonal marker**" in both classifications, and the `mpnU` rule had gated on the
-bare driver limb (fixed: `dxMpnUClonality`). Box 2.21 (MDS/MPN-SF3B1-T) is the newest: the
-rule's divergence string had the ring-sideroblast direction **backwards** and a WHO VAF floor
-from nowhere — WHO requires ≥ 15% ring sideroblasts and states no floor; it is ICC that admits
-RS-free cases at VAF > 10% — and that chapter also disagrees with itself (prose vs box on
-whether the *JAK2* co-mutation is desirable or criterial), which the topic transcribes rather
-than resolves. The MN-pCT chapter (`docs/who/mn-pct.md`) is the newest: three code comments had
-called prior cytotoxic therapy "a qualifier in both classifications", when **WHO-HAEM5 keeps
-MN-pCT as an entity** (ICD-O 9920/3, its own essential criteria, three named subtypes) — it is
-ICC that demoted it to a qualifier. A shape error again, though confined to comments: the
-qualifier-appending *code* (`dxAmlQualifiers`) was behaviourally correct on both sides, and its
-`mn-pct` topic sits in the overlap section as the target of every family box's exclusion.
-Three pastes corrected nothing — the AML introduction, the CNL chapter, and the
-APL chapter — and all prove the same rule from the other side: their encodings were Khoury-,
-ICC-paste- and table-sourced rather than from memory. **Read the accepted paths before the
-numbers.** **The per-entity AML chapters are all pasted** (`docs/who/aml-*.md` — the
-introduction, AML-MR with Box 2.25, and the sixteen entity chapters), each with its own reference
-topic and its rule read against the box. With them the docs/who library covers **every myeloid
-entity the Diagnosis tab ranks** from a pasted primary source (the plasma cell family,
-`MarrowDxPcn.js`, is the one exception: written marrow-side from no pasted chapter, and waiting
-for its MGUS/myeloma chapters) — including the differentiation family, whose
-first subtype box (minimal differentiation) put the residual `aml` rule under a source at last:
-it now yields to AML-MR routes (the box excludes the defined-genetic family, which contains
-AML-MR) and lost its +1 therapy support like its siblings. Eight of the family's subtype boxes
-are pasted (M0/M1/M2, myelomonocytic, monocytic, basophilic, erythroid, megakaryoblastic), all
-in the one `aml-diff` topic; every one confirmed the residual rule's shape except two edges:
-**acute erythroid leukaemia carries NO ≥ 20% blast floor** — its inputs (erythroid predominance,
-proerythroblast %) are not collected, so it is out of scope rather than mis-gated, and ICC
-classifies it within AML with mutated *TP53* (Table 21) rather than in a residual at all — and
-**megakaryoblastic is the one box excluding an MPN history by name** (MPN in blast phase), a
-criterion the other boxes affirmatively lack and which therefore stays out of the family rule. The sweep's end state: the +1 "prior
-cytotoxic therapy" support survives ONLY on amlTp53, whose ICC framing keeps therapy-related
-cases inside the category by name.
-**WHO's AML chapter
-introduction is pasted** (`docs/who/aml-introduction.md`) — it confirmed the AML rules' encoded
-structure rather than correcting it (the rules were built from Khoury's own tables, not memory):
-blast cut-offs gone except *BCR::ABL1* and *CEBPA*, the eight MR genes verbatim, *RUNX1* dropped,
-morphology-alone removed from AML-MR. **The AML-MR chapter and Box 2.25 have since been pasted**
-(`docs/who/aml-mr.md`) and settled the intro's one ambiguity in the rule's favour — a bare
-history of MDS/MDS-MPN IS its own route in — while its "absence of" list corrected the rule at
-the edges: prior cytotoxic therapy had been scored +1 *toward* AML-MR when the box excludes it
-(clause deleted; not moved to `excludes`, since ICC keeps such cases with a qualifier), and the
-MPN-history exclusion was missing (added, mirroring CMML's footnote-b logic).
+**Every pasted source has corrected the text written from memory before it, almost always in the
+*shape* of a rule (an accepted path, a disjunction ending in a negative, an open list closed) rather
+than in a threshold. Read the accepted paths before the numbers.** Every myeloid entity the
+Diagnosis tab ranks now has its pasted chapter in `docs/who/`; the plasma cell family is the
+exception. The paste-by-paste log of what each source corrected, the ICC paper included, is in
+[docs/diagnosis.md](docs/diagnosis.md) under "Source paste history".
 
 **The CCUS chapter also defines ICUS** — one sentence, and it spells it "idiopathic cytopenia of
 **unknown** significance" where the literature, this app's `icus` rule name and the initialism as

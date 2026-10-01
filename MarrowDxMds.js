@@ -350,8 +350,19 @@ function dxMdsCaution(options) {
            an SF3B1 mutation or 14% blasts has already answered it. The growth
            factor and drug-history halves are the pathologist's (dxMdsCheck). */
         if (secondaryCauses && f.genetics.anySomatic !== true && !f.genetics.abnormalities.length) {
-            notes.push('Correlation to exclude secondary causes of dysplasia (medications, ' +
-                'nutritional deficiency, infection) is recommended.');
+            /* MEGALOBLASTIC CHANGE NAMES THE CAUSE TO EXCLUDE. MDS-LB's box makes
+               "exclusion of relevant nutritional deficiencies (e.g. folic acid and
+               vitamin B12)" an essential criterion, and megaloblastic change is the
+               morphology that deficiency produces - so alongside other erythroid
+               features the generic line becomes the specific one. When it is the
+               ONLY erythroid feature, mdsLB's own caution already says this in
+               stronger terms, so the generic line stands as it did. */
+            const ery = f.dysplasia.erythroid.features;
+            notes.push(ery.indexOf('megaloblastoid') !== -1 && ery.length > 1
+                ? 'Given the megaloblastic changes, vitamin B12 and folate deficiency should be ' +
+                  'excluded before a diagnosis of MDS.'
+                : 'Correlation to exclude secondary causes of dysplasia (medications, ' +
+                  'nutritional deficiency, infection) is recommended.');
         }
 
         if (dxCytopeniaWaived(f)) {

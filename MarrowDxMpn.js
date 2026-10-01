@@ -211,12 +211,174 @@ function dxCnlIccOnly(f) {
 }
 
 
+/* ---------------------------------------------------------------------------
+   The MPN comments
+
+   THE GENERIC OPENING IS THE MDS ONE - dysplasia and blasts - and on an MPN it
+   said the wrong thing or nothing. "Blasts are not increased (1%)." was the
+   whole findings statement for polycythemia vera, essential thrombocythemia and
+   both stages of PMF, and CML's dwarf megakaryocytes (a dysplastic descriptor on
+   the form) came out as "Megakaryocytic dysplasia is present". An MPN is decided
+   by a blood count, the megakaryocytes and, for PMF, the reticulin, so those are
+   what its comment states. Built only from what the case has: a count that was
+   never pasted is left out, never written as normal.
+------------------------------------------------------------------------------ */
+
+function dxMpnBloodSentence(items) {
+    const list = items.filter(Boolean);
+    return list.length ? `The blood shows ${addCommas(list)}.` : '';
+}
+
+/* The marrow clause list ends with the blasts, stated either way: on an MPN a
+   blast count is about phase and progression, not about the classification. */
+function dxMpnMarrowSentence(f, features) {
+    const items = features.filter(Boolean);
+    if (f.blasts.marrow !== null) {
+        items.push(dxBelow(f.blasts.marrow, 5) === true ? 'no increase in blasts'
+            : `${dxPct(f.blasts.marrow)}% blasts${dxBlastBasis(f)}`);
+    }
+    const cell = f.cellularity.hyperForAge === true ? 'hypercellular for age'
+        : (f.cellularity.hypoForAge === true ? 'hypocellular for age'
+            : (f.cellularity.quality === 'normocellular' ? 'normocellular for age' : ''));
+    if (cell) return items.length ? `The marrow is ${cell}, with ${addCommas(items)}.` : `The marrow is ${cell}.`;
+    return items.length ? `The marrow shows ${addCommas(items)}.` : '';
+}
+
+const dxMpnCounts = {
+    wbc: function (f) { return `${f.counts.wbc} × 10⁹/L`; },
+    plt: function (f) { return `${f.counts.plt} × 10⁹/L`; },
+    hgb: function (f) { return `hemoglobin ${f.counts.hgb} g/dL`; }
+};
+
+function dxMpnLeukocytosis(f) {
+    return f.counts.leukocytosis === true ? `leukocytosis (${dxMpnCounts.wbc(f)})` : '';
+}
+function dxMpnThrombocytosis(f) {
+    return f.counts.thrombocytosis === true ? `thrombocytosis (${dxMpnCounts.plt(f)})` : '';
+}
+function dxMpnAnemia(f) {
+    return f.cytopenia.anemia === true && f.counts.hgb !== null ? `anemia (${dxMpnCounts.hgb(f)})`
+        : (f.cytopenia.anemia === true ? 'anemia' : '');
+}
+
+/* "increased numbers of large, mature megakaryocytes" - the count chip, when it
+   was set, in front of whatever the morphology phrase is. */
+function dxMpnMegakaryocytes(f, phrase) {
+    if (!phrase) return f.megakaryocytes.increased === true ? 'increased megakaryocytes' : '';
+    return f.megakaryocytes.increased === true ? `increased numbers of ${phrase}` : phrase;
+}
+function dxMpnNamed(f, key) { return f.megakaryocytes.named.indexOf(key) !== -1; }
+
+/* MF grade as the reader writes it; a straddling option stays a range. */
+function dxMpnFibrosis(f) {
+    const g = f.fibrosis.grade;
+    if (!g) return '';
+    if (g[1] === 0) return 'no increase in reticulin fibrosis';
+    return g[0] === g[1] ? `reticulin fibrosis MF-${g[0]}` : `reticulin fibrosis MF-${g[0]} to MF-${g[1]}`;
+}
+
+/* The recommendation every non-CML MPN shares while its genetics are out: the
+   driver panel that is one of its criteria, and the fusion whose absence is
+   another. The panel is not asked for while a molecular study is already
+   pending (the pending line covers it); BCR::ABL1 still is, because a karyotype
+   does not exclude a cryptic fusion. Silent once both have answered. */
+function dxMpnDriverTesting(f) {
+    const tests = [];
+    if (f.drivers.anyDriver === null && !f.genetics.ngsOutstanding) tests.push('JAK2, CALR and MPL mutation testing');
+    if (f.drivers.bcrAbl === null) tests.push('BCR::ABL1 testing');
+    if (!tests.length) return '';
+    return `${addCommas(tests)} ${tests.length > 1 ? 'are' : 'is'} recommended.`;
+}
+
+/* Findings, classification, recommendation. Cautions and the pending line are
+   appended by dxComment. */
+function dxMpnComment(kind, f, ctx) {
+    const rule = ctx.rule;
+    const c = f.counts;
+    const parts = [];
+    if (ctx.mode === 'addendum') parts.push(DX_ADDENDUM_LEAD);
+
+    if (kind === 'cml') {
+        parts.push(dxMpnBloodSentence([
+            c.leukocytosis === true ? `leukocytosis (${dxMpnCounts.wbc(f)})` +
+                (f.immatureGranulocytes.myelocytePeak === true ? ' with a myelocyte peak' : '') : '',
+            c.basophilPct !== null && c.basophilPct > 2 ? `basophilia (${dxPct(c.basophilPct)}%)` : '',
+            c.eosinophilia === true ? 'eosinophilia' : ''
+        ]));
+        const dwarf = f.megakaryocytes.hypolobatedPattern.indexOf('smallHypolobated') !== -1;
+        parts.push(dxMpnMarrowSentence(f, [
+            f.cellularity.predominance === 'myeloid' ? 'granulocytic proliferation' : '',
+            dxMpnMegakaryocytes(f, dwarf ? 'small hypolobated megakaryocytes' : ''),
+            dxBandAtLeast(f.fibrosis.grade, 1) === true ? dxMpnFibrosis(f) : ''
+        ]));
+    } else if (kind === 'pv') {
+        let red = '';
+        if (c.hgb !== null || c.hct !== null) {
+            const v = [c.hgb !== null ? `hemoglobin ${c.hgb} g/dL` : '', c.hct !== null ? `hematocrit ${c.hct}%` : '']
+                .filter(Boolean).join(', ');
+            red = c.erythrocytosis === true ? `erythrocytosis (${v})` : v;
+        }
+        parts.push(dxMpnBloodSentence([red, dxMpnThrombocytosis(f), dxMpnLeukocytosis(f)]));
+        parts.push(dxMpnMarrowSentence(f, [
+            dxMpnMegakaryocytes(f, dxMpnNamed(f, 'megPleomorphic') ? 'pleomorphic megakaryocytes' : ''),
+            dxMpnFibrosis(f)
+        ]));
+    } else if (kind === 'et') {
+        parts.push(dxMpnBloodSentence([
+            c.thrombocytosis === true ? `thrombocytosis (${dxMpnCounts.plt(f)})` : '',
+            dxMpnLeukocytosis(f), dxMpnAnemia(f)
+        ]));
+        const et = f.megakaryocytes.etLike === true
+            ? 'large, mature megakaryocytes' + (dxMpnNamed(f, 'megStaghorn') ? ' with hyperlobulated nuclei' : '') +
+              (dxMpnNamed(f, 'megLooseClusters') ? ' in loose clusters' : '')
+            : '';
+        parts.push(dxMpnMarrowSentence(f, [dxMpnMegakaryocytes(f, et), dxMpnFibrosis(f)]));
+    } else {
+        // Both stages of primary myelofibrosis.
+        parts.push(dxMpnBloodSentence([
+            dxMpnAnemia(f),
+            dxMpnThrombocytosis(f),
+            f.cytopenia.thrombocytopenia === true && c.plt !== null ? `thrombocytopenia (${dxMpnCounts.plt(f)})` : '',
+            dxMpnLeukocytosis(f),
+            f.leukoerythroblastosis === true ? 'a leukoerythroblastic picture' : ''
+        ]));
+        const atypia = f.megakaryocytes.pmfLike === true
+            ? 'atypical megakaryocytes' + (dxMpnNamed(f, 'megDenseClusters') ? ' in dense clusters' : '')
+            : '';
+        parts.push(dxMpnMarrowSentence(f, [
+            kind === 'prePmf' && f.cellularity.predominance === 'myeloid' ? 'granulocytic proliferation' : '',
+            dxMpnMegakaryocytes(f, atypia),
+            dxMpnFibrosis(f)
+        ]));
+    }
+
+    const who = rule.whoFor ? rule.whoFor(f) : rule.who;
+    const icc = rule.iccFor ? rule.iccFor(f) : rule.icc;
+    parts.push(dxClassificationSentence(rule, f, dxNameLine(who, icc)));
+
+    if (kind === 'cml') {
+        parts.push('Quantitative BCR::ABL1 RT-PCR is recommended as a baseline for monitoring.');
+    } else if (kind === 'pv') {
+        const tests = [];
+        if (f.drivers.jak2 === null && !f.genetics.ngsOutstanding) tests.push('JAK2 mutation testing (V617F, then exon 12)');
+        if (f.clinical.epoSubnormal === null) tests.push('a serum erythropoietin level');
+        if (tests.length) parts.push(`${dxCap(addCommas(tests))} ${tests.length > 1 ? 'are' : 'is'} recommended.`);
+    } else {
+        /* The grade is what separates ET from both stages of PMF, so a case
+           named without one asks for it. */
+        if (f.fibrosis.grade === null) parts.push('A reticulin stain is recommended to grade the fibrosis.');
+        parts.push(dxMpnDriverTesting(f));
+    }
+    return parts.filter(Boolean).join(' ');
+}
+
 /* ---- Myeloproliferative neoplasms ---- */
 dxRules.push(
     /* ---- Myeloproliferative neoplasms ------------------------------------ */
     {
         id: 'cml',
         family: 'mpn',
+        comment: function (f, ctx) { return dxMpnComment('cml', f, ctx); },
         who: 'Chronic myeloid leukemia, BCR::ABL1-positive',
         icc: null,
         /* THE FIRST PRIOR IN THE TABLE THAT IS A FUNCTION, and CML is the entity
@@ -438,6 +600,7 @@ dxRules.push(
     {
         id: 'pv',
         family: 'mpn',
+        comment: function (f, ctx) { return dxMpnComment('pv', f, ctx); },
         who: 'Polycythemia vera',
         icc: null,
         /* "According to data from the Surveillance, Epidemiology, and End Results
@@ -622,6 +785,7 @@ dxRules.push(
     {
         id: 'et',
         family: 'mpn',
+        comment: function (f, ctx) { return dxMpnComment('et', f, ctx); },
         who: 'Essential thrombocythemia',
         icc: null,
         /* "According to SEER data, the overall incidence rate is 1.55 cases (95%
@@ -723,7 +887,35 @@ dxRules.push(
                The weight is all on the `against` side, where dysplasia genuinely
                redirects the case. Same correction as CML's granulocytic-dysplasia
                clause; see the point-ladder note in MarrowDxKernel.js. */
-            ['no dysplasia in any lineage', 0, -3, function (f) { return dxNot(f.dysplasia.any); }]
+            ['no dysplasia in any lineage', 0, -3, function (f) { return dxNot(f.dysplasia.any); }],
+            /* MAJOR CRITERION 2, required on BOTH accepted paths ("all the major
+               criteria or the first three major criteria plus a minor criterion"):
+               "proliferation mainly of the megakaryocytic lineage, with increased
+               numbers of enlarged, mature megakaryocytes". The rule scored the
+               morphology and nothing read the COUNT, so a reactive thrombocytosis
+               with normal megakaryocytes - the commonest differential the entity
+               has - ranked ET first on the platelet count alone (34 of 40 such cases
+               in the synthetic-cohort run, with the driver panel pending). The count
+               is the reproducible half of the criterion; the morphology stays a
+               score, as the section header requires. Soft rather than a gate because
+               an unread core leaves it unknown and a misjudged chip should cost
+               rank, not the candidate. */
+            ['increased megakaryocytes (major criterion 2)', 0, -4, function (f) { return f.megakaryocytes.increased; }],
+            /* THE OTHER HALF OF THE SAME DISTINCTION. "In immune thrombocytopenic
+               purpura and other autoimmune or reactive states, bone marrow biopsy
+               histology may show increased numbers of megakaryocytes, but these
+               would be normal in size or even smaller than normal and lack the
+               characteristic atypia." So a core whose megakaryocytes were described
+               with NEITHER the ET nor the PMF pattern is the reactive picture.
+               Read only on that bland case: where a pattern was named, ET against
+               prefibrotic PMF stays the score-only call the section header
+               requires, and this clause is met. */
+            ['enlarged or atypical megakaryocytes (reactive ones are normal-sized and lack atypia)', 0, -2,
+                function (f) {
+                    const m = f.megakaryocytes;
+                    if (m.etLike === true || m.pmfLike === true) return true;
+                    return m.etLike === false && m.pmfLike === false ? false : null;
+                }]
         ],
         excludes: [
             ['reticulin fibrosis MF-2 or MF-3', function (f) { return dxBandAtLeast(f.fibrosis.grade, 2); }],
@@ -825,6 +1017,7 @@ dxRules.push(
     {
         id: 'prePmf',
         family: 'mpn',
+        comment: function (f, ctx) { return dxMpnComment('prePmf', f, ctx); },
         who: 'Primary myelofibrosis, prefibrotic/early stage',
         icc: null,
         requires: [
@@ -868,7 +1061,19 @@ dxRules.push(
                described. They now tilt the pair from ET's side, like the other
                four published discriminators: ET carries anemia −1 in the
                registry and leucocytosis −1 in its own supports. */
-            ['age 60 or over', 1, function (f) { return dxAtLeast(f.age, 60); }],
+            /* "AGE 60 OR OVER", +1, IS GONE. It is true of nearly every marrow in
+               the field this rule competes in - MDS (median ~70), CCUS, CMML - so it
+               discriminated nothing and only lifted this rule above reactive
+               marrows whose megakaryocytes nobody had described. The synthetic-
+               cohort run showed it doing exactly that. The prefibrotic-vs-ET age
+               difference it was meant to carry is a few years, not a threshold. */
+            /* The other half of the chapter sentence quoted above: "hypercellular
+               (unlike most cases of essential thrombocythaemia)". A normocellular
+               marrow is the ET picture and argues against this stage. */
+            ['normocellular for age (prefibrotic PMF is hypercellular)', -2, function (f) {
+                if (f.cellularity.hyperForAge === true || f.cellularity.hypoForAge === true) return false;
+                return f.cellularity.hyperForAge === false && f.cellularity.hypoForAge === false ? true : null;
+            }],
             ['ET megakaryocyte pattern argues against', -2, function (f) { return f.megakaryocytes.etLike; }]
         ],
         /* THE DIVERGENCE NOTE THAT WAS HERE HAS BEEN DELETED, not reworded. It
@@ -894,6 +1099,7 @@ dxRules.push(
     {
         id: 'pmf',
         family: 'mpn',
+        comment: function (f, ctx) { return dxMpnComment('pmf', f, ctx); },
         who: 'Primary myelofibrosis, overt fibrotic stage',
         icc: null,
         requires: [
