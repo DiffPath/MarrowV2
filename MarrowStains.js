@@ -1025,9 +1025,38 @@ document.getElementById('settingPanel')?.addEventListener('input', function (e) 
    the instant you click it, so `change` is the right event for those; a number
    you are typing is not, and a report that only catches up when you click away
    reads as a report that missed what you typed. */
+/* THE TAPES SOUND LIKE THE DIFFERENTIAL'S. Same voice (counterTone, so the
+   sound scheme chosen in the counter settings applies here too), from keydown
+   for the same reason - the click has to land with the key, not behind the
+   re-read of the tape. Two pitches, so a positive and a negative can be told
+   apart by ear: the positive takes the pad's top row, the negative its bottom
+   row, and in the classic scheme the keys passed pick the matching samples.
+   Absent on a page without the counter engine, where it is simply silent. */
+const STAIN_TONE = { positive: [4, '7'], negative: [1, '1'] };
+document.getElementById('stainPanel')?.addEventListener('keydown', function (e) {
+    if (typeof counterTone !== 'function' || !e.target.closest('.stainTape')) return;
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tone = e.key === stainActiveKeys.positive ? STAIN_TONE.positive
+        : (e.key === stainActiveKeys.negative ? STAIN_TONE.negative : null);
+    if (tone) counterTone(tone[0], tone[1]);
+});
+
 document.getElementById('stainPanel')?.addEventListener('input', function (e) {
     const tape = e.target.closest('.stainTape');
     if (tape) {
+        /* The milestone chime every 100 cells, as on the differential. A stain
+           count has no target, so only the hundreds are announced; the count it
+           is measured on is held on the tape itself, because the tape is
+           re-rendered whenever its stain list changes. */
+        if (typeof counterProgress === 'function') {
+            const total = stainTallyOf(tape.value).total;
+            // Unknown after a re-render: assume one keystroke ago, so a tape
+            // already past a hundred does not chime it again.
+            const before = tape.dataset.counted === undefined ? Math.max(0, total - 1)
+                : parseInt(tape.dataset.counted, 10);
+            counterProgress(before, total, Infinity);
+            tape.dataset.counted = String(total);
+        }
         // "<group>_<key>_tape" — the readout is the same pair with a different tail.
         const parts = tape.id.split('_');
         const readout = document.getElementById(`${parts[0]}_${parts[1]}_tally`);

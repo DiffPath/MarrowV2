@@ -708,6 +708,8 @@ input[type="checkbox"].chipInput:indeterminate + .chip {
     display: inline-flex;
     align-items: center;
     vertical-align: middle;
+    position: relative;
+    top: -1px;                         /* the glyph sits low of the cap height */
 }
 
 /* THE SEGMENT SHAPE, stated once for both ways a group is laid out.
@@ -3708,9 +3710,9 @@ label + label {
     margin-top: 5px;
     padding-top: 5px;
     border-top: 1px solid #E4EBF1;
-    font-size: 10px;
-    line-height: 1.4;
-    color: #8FA2B5;
+    font-size: 11px;
+    line-height: 1.45;
+    color: #5A6B7D;
 }
 /* --- Photomicrographs on the atlas cards ---------------------------------- */
 
@@ -3757,60 +3759,6 @@ label + label {
     font-size: 10px;
     line-height: 1.35;
     color: #5A6B7D;
-}
-
-/* The licence condition, and it is set quietly but never hidden: CC BY and
-   CC BY-SA REQUIRE the credit, so this is not a nicety that can be dropped to
-   tidy the card up. */
-.rbcCredit {
-    margin-top: 2px;
-    font-size: 9px;
-    line-height: 1.3;
-    color: #A9B6C3;
-}
-
-.rbcCredit a {
-    color: #A9B6C3;
-    text-decoration: underline;
-    text-underline-offset: 1px;
-}
-
-.rbcCredit a:hover {
-    color: #0075FF;
-}
-
-/* UNCONFIRMED. Amber, on the image, in the corner — the same amber as every
-   other "not checked against source" mark in this section. It sits ON the
-   photograph rather than under it because the failure it guards against is
-   someone glancing at a picture and believing it; a caption below can be missed
-   in exactly the moment the badge exists for. */
-.rbcPhoto--unconfirmed .rbcFrame {
-    /* A hairline rather than a wash: the picture still has to be legible, and
-       tinting a photomicrograph changes the thing being judged. Inset, because
-       the frame clips anything drawn outside it. */
-    box-shadow: inset 0 0 0 2px #E8A657;
-}
-
-.rbcPhoto--unconfirmed .rbcFrame::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: 4px;
-    box-shadow: inset 0 0 0 2px #E8A657;
-    pointer-events: none;
-}
-
-.rbcUnconfirmed {
-    position: absolute;
-    top: 4px;
-    left: 4px;
-    padding: 1px 6px;
-    border-radius: 999px;
-    background-color: rgba(253, 246, 238, 0.94);
-    border: 1px solid #E8D3B6;
-    font-size: 9px;
-    letter-spacing: 0.02em;
-    color: #B4671E;
 }
 
 /* --- The Save page (#savePanel) ------------------------------------------- */
@@ -4058,3 +4006,93 @@ label + label {
     text-align: left;
     margin: 0 2px;
 }
+
+
+/* --- Out-of-range values in the report tables ------------------------------ */
+/* SCREEN-ONLY, which is why these are classes and not inline styles: the report
+   carries everything that must reach Epic inline, and copyPayload() strips these
+   two classes on the way out, so the tint never lands in the chart. The bold and
+   the H/L letter on a CBC value are inline and DO survive; this is only the
+   reading cue. The whole row is tinted, so an abnormal value is findable
+   without reading any of them. Applied to the cells:
+   cell backgrounds paint over row backgrounds. */
+tr.reportHigh td { background-color: #F8D9D5; }
+tr.reportLow  td { background-color: #D9E6FA; }
+
+tr.reportHigh td:nth-child(2) { color: #C0392B; }
+tr.reportLow  td:nth-child(2) { color: #1F6FEB; }
+
+/* --- Minimizable report tables (the imported CBC) --------------------------- */
+/* Screen-only like the tint above: copyPayload() expands a minimized table and
+   strips these classes and the caption's tabindex/role, so the copy is the whole
+   table with nothing interactive in it. The chevron is a pseudo-element, which
+   is never part of the copied markup. */
+table.tableToggle { cursor: pointer; }
+
+table.tableToggle th:first-child::before {
+    font-family: "Font Awesome 6 Free";
+    font-weight: 900;
+    content: "\f078";                  /* chevron-down */
+    display: inline-block;
+    width: 12px;
+    margin-right: 4px;
+    font-size: 9px;
+    line-height: 1;
+    vertical-align: middle;
+    position: relative;
+    top: -1px;                         /* the glyph sits low of the cap height */
+    text-align: center;
+    color: #5A6B7D;
+    transition: transform 0.15s ease;
+}
+
+table.tableToggle th[tabindex]:focus-visible {
+    outline: 2px solid #0075FF;
+    outline-offset: -2px;
+}
+
+/* Minimized: the caption row stays, every result row goes; chevron points right. */
+table.tableCollapsed tr + tr { display: none; }
+table.tableCollapsed th:first-child::before { transform: rotate(-90deg); }
+
+/* --- CBC and Differential side by side (screen only) ------------------------ */
+/* The tables carry the report's inline 440px width and column widths, which is
+   what Epic gets; here they share the row instead, shrinking to fit (hence the
+   !important over the inline styles) and wrapping only when there is genuinely
+   no room for two. The <br> after each table is the copy's spacing between
+   stacked tables; side by side it would be a stray line, so it is hidden here
+   and the pair carries the gap below it. A pair with one table (a CBC with no
+   differential) is just that table at its usual width. */
+.cbcPair {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 1em;
+}
+
+.cbcPair > br { display: none; }
+
+.cbcPair > table {
+    flex: 1 1 0;
+    min-width: 270px;
+    max-width: 440px;
+    width: auto !important;
+}
+
+.cbcPair col:nth-child(1) { width: 62% !important; }
+.cbcPair col:nth-child(2) { width: 16% !important; }
+.cbcPair col:nth-child(3) { width: 22% !important; }
+
+/* --- Photographs outside the atlas (e.g. ring sideroblasts) ---------------- */
+/* Wider than .rbcGrid's 152px: with no schematic on the card, the photograph is
+   the whole point, and a marrow cell needs more pixels than a red cell's outline. */
+.refPhotoGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 8px;
+    margin: 0 0 14px;
+}
+
+.refPhotoGrid .refPhotoWide { grid-column: 1 / -1; }
+

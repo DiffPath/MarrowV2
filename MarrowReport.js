@@ -413,8 +413,14 @@ function copyPayload(ids) {
     ids.forEach(function (id) {
         const container = document.getElementById(id + 'Container');
         if (!container || container.style.display === 'none') return;
+        // A minimized table is minimized on screen only: expand it for the read
+        // (innerText skips hidden rows), then put it back. Synchronous, so no
+        // frame is ever painted expanded.
+        const collapsed = Array.from(container.querySelectorAll('.tableCollapsed'));
+        collapsed.forEach(function (el) { el.classList.remove('tableCollapsed'); });
         parts.push(container.innerHTML);
         const text = container.innerText.trim();
+        collapsed.forEach(function (el) { el.classList.add('tableCollapsed'); });
         if (text) texts.push(text);
     });
     if (!parts.length) return null;
@@ -447,6 +453,19 @@ function copyPayload(ids) {
     scratch.innerHTML = html;
     scratch.querySelectorAll('[contenteditable]').forEach(function (el) {
         el.removeAttribute('contenteditable');
+    });
+    // The red/blue out-of-range tint and the minimize toggle are for the screen
+    // only; neither the classes nor the toggle's focus attributes reach Epic.
+    const screenOnly = ['reportHigh', 'reportLow', 'tableToggle', 'tableCollapsed', 'cbcPair'];
+    scratch.querySelectorAll(screenOnly.map(function (c) { return '.' + c; }).join(', ')).forEach(function (el) {
+        screenOnly.forEach(function (c) { el.classList.remove(c); });
+        if (!el.classList.length) el.removeAttribute('class');
+    });
+    scratch.querySelectorAll('[data-cbc-group]').forEach(function (el) {
+        el.removeAttribute('data-cbc-group');
+        el.querySelectorAll('[tabindex]').forEach(function (th) {
+            ['tabindex', 'role', 'aria-expanded'].forEach(function (a) { th.removeAttribute(a); });
+        });
     });
     /* One blank line between blocks in the plain flavor, never more: innerText
        renders a spacing <br> as a newline of its own ON TOP of the paragraph

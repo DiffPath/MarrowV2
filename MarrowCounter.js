@@ -1310,11 +1310,24 @@ function createCounter(config) {
         return `${cell.range[0]} - ${cell.range[1]}%`;
     }
 
+    /* The screen-only red/blue row tint for a value outside its reference (.reportHigh /
+       .reportLow; copyPayload() strips them). Judged on the value AS PRINTED, to
+       one decimal, so a 0.04% that prints "0.0%" is never colored against a zero
+       range. No range, no judgement: `null` means "we have not said". */
+    function rangeClass(value, range) {
+        if (!range || value === null || isNaN(value)) return '';
+        const shown = parseFloat(value.toFixed(1));
+        if (shown > range[1]) return 'reportHigh';
+        if (shown < range[0]) return 'reportLow';
+        return '';
+    }
+
     /* One row, from anything that has a label, a value and a range. Takes the
        precomputed stats rather than calling stats() itself: it runs once per row,
        and each stats() is an allocation plus a sort. */
-    function dataRow(label, value, range) {
-        return `<tr>
+    function dataRow(label, value, range, cls) {
+        const clsAttr = cls ? ` class="${cls}"` : '';
+        return `<tr${clsAttr}>
             <td style="${COUNTER_TD_STYLE}">${label}</td>
             <td style="${COUNTER_TD_STYLE}">${value}</td>
             <td style="${COUNTER_TD_STYLE}">${range}</td>
@@ -1336,7 +1349,8 @@ function createCounter(config) {
         if (supersededRow(cell)) return '';
 
         const pct = s.percents[cell.id];
-        return dataRow(cell.reportLabel, pct === null ? '—' : formatValue(cell, pct), rangeText(cell));
+        return dataRow(cell.reportLabel, pct === null ? '—' : formatValue(cell, pct), rangeText(cell),
+            rangeClass(pct, cell.range));
     }
 
     /* A pooled row takes its members' suffix from the first of them: they are
@@ -1346,10 +1360,9 @@ function createCounter(config) {
         const n = poolCount(pool);
         if (pool.hideWhenZero && n === 0) return '';
 
-        const value = s.denominator > 0
-            ? formatValue(byId[pool.cells[0]], poolPercent(pool, s))
-            : '—';
-        return dataRow(pool.reportLabel, value, rangeText(pool));
+        const pct = s.denominator > 0 ? poolPercent(pool, s) : null;
+        const value = pct === null ? '—' : formatValue(byId[pool.cells[0]], pct);
+        return dataRow(pool.reportLabel, value, rangeText(pool), rangeClass(pct, pool.range));
     }
 
     /* The M:E row prints "3.2:1" and a bare "1.5 - 3.3": the ratio is a ratio in
@@ -1358,7 +1371,8 @@ function createCounter(config) {
     function meRowHTML(s) {
         const cfg = config.meRatio;
         const range = cfg.range ? `${cfg.range[0]} - ${cfg.range[1]}` : '';
-        return dataRow(cfg.label || 'M:E ratio', meText(s), range);
+        const me = s.me && s.me.value !== null ? s.me.value : null;
+        return dataRow(cfg.label || 'M:E ratio', meText(s), range, rangeClass(me, cfg.range));
     }
 
     /* "N/A", not "0:1" or a blank: with no erythroid precursors counted there is

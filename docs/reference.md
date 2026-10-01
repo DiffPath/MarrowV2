@@ -369,7 +369,7 @@ for.
 
 ### Photomicrographs alongside the schematics
 
-Ten cards carry a photograph, in `images/rbc/`, manifested in `MarrowRefImages.js`. **Drawing above, photograph below — never one instead of the other.**
+Twelve cards carry a photograph, in `images/rbc/`, manifested in `MarrowRefImages.js`. The ring sideroblasts topic uses the same manifest and rules for three photographs in `images/marrow/`, through `refPhotoGrid()` (no schematic; a `wide` view spans the row). **Drawing above, photograph below — never one instead of the other.**
 They answer different questions: the schematic shows the defining feature at full expression
 with nothing else in the field; the photograph shows it among overlapping cells at real stain
 variation.
@@ -383,8 +383,9 @@ Four rules, and each of them cost something to learn:
   fetched in the same run. For CC BY and CC BY-SA the credit *is* the licence condition, so a
   credit line typed separately from the download is a licence breach waiting for someone to
   rename a file.
-- **`verified: false` on everything from Commons**, rendering an amber *unconfirmed* badge on
-  the image itself. Commons is contributor-curated, not pathologist-reviewed — its
+- **`verified: false` on everything from Commons.** The page no longer renders it (the author's
+  call: no *unconfirmed* badge, and the credit moved to the photo's hover tooltip), but the flag
+  is still kept. Commons is contributor-curated, not pathologist-reviewed — its
   schistocyte category holds dog, rabbit and rat smears, and a Howell-Jolly search returned a
   quokka. A filename is a claim, not a diagnosis. Clearing the flag is the pathologist's act,
   not the script's.

@@ -241,6 +241,10 @@ function rbcDefs() {
         /* Biconcave disc: pale centre fading to haemoglobin, a touch darker at the rim. */
         `<radialGradient id="rbcG-disc" cx="50%" cy="50%" r="50%">${stops([
             [0, RBC_PALE], [22, RBC_PALE], [55, RBC_FILL], [92, RBC_FILL], [100, RBC_EDGE]])}</radialGradient>` +
+        /* Hypochromic: the pallor holds to ~60% of the radius and the hemoglobin is
+           a thin rim, against the normal disc's 22%. */
+        `<radialGradient id="rbcG-hypo" cx="50%" cy="50%" r="50%">${stops([
+            [0, RBC_PALE], [60, RBC_PALE], [82, RBC_FILL], [93, RBC_FILL], [100, RBC_EDGE]])}</radialGradient>` +
         /* Little or no pallor: a sphere lit slightly off-centre. */
         `<radialGradient id="rbcG-dense" cx="44%" cy="42%" r="60%">${stops([
             [0, '#E39580'], [60, RBC_DENSE], [100, RBC_DEEP]])}</radialGradient>` +
@@ -404,15 +408,28 @@ const rbcFigures = {
             `fill="url(#rbcG-disc)" ${RBC_STROKE}/>`);
     },
 
-    /* Membrane intact, haemoglobin retracted from one edge - so the OUTLINE is a
-       whole cell and the FILL is not. A clip path, which is correct by
-       construction. */
+    /* Membrane intact, hemoglobin retracted from one edge: a clear, rounded
+       BUBBLE under a thin stretch of membrane, with the hemoglobin ending at a
+       sharp margin against it. The first drawing offset the whole fill sideways,
+       which left a faint crescent that read as a normal cell lit from one side.
+       Built from a mask (hemoglobin = cell minus bubble) and a clip (the margin
+       and the thin membrane are the bubble circle's arcs inside / outside the
+       cell), so the parts meet exactly by construction. */
     blisterCells: function () {
+        const B = 'cx="70" cy="33" r="16"';
         return rbcFig(
-            `<clipPath id="rbcBlisterClip"><circle cx="50" cy="50" r="30"/></clipPath>` +
-            `<circle cx="50" cy="50" r="31" fill="#FBEEEA" ${RBC_STROKE}/>` +
-            `<circle cx="41" cy="50" r="28" fill="url(#rbcG-full)" clip-path="url(#rbcBlisterClip)"/>` +
-            `<circle cx="50" cy="50" r="31" fill="none" ${RBC_STROKE}/>`);
+            `<mask id="rbcBlisterMask"><rect width="100" height="100" fill="#fff"/><circle ${B} fill="#000"/></mask>` +
+            `<clipPath id="rbcBlisterCell"><circle cx="50" cy="50" r="31"/></clipPath>` +
+            `<clipPath id="rbcBlisterBubble"><circle ${B}/></clipPath>` +
+            // Inside the membrane but outside the hemoglobin: nearly clear.
+            `<circle cx="50" cy="50" r="31" fill="#FDF6F3"/>` +
+            `<circle cx="50" cy="50" r="31" fill="url(#rbcG-full)" mask="url(#rbcBlisterMask)"/>` +
+            // The hemoglobin's margin against the bubble.
+            `<circle ${B} fill="none" stroke="${RBC_DENSE}" stroke-width="1.4" clip-path="url(#rbcBlisterCell)"/>` +
+            // Membrane: full weight round the hemoglobin, thin over the bubble.
+            `<circle cx="50" cy="50" r="31" fill="none" ${RBC_STROKE} mask="url(#rbcBlisterMask)"/>` +
+            `<circle cx="50" cy="50" r="31" fill="none" stroke="${RBC_EDGE}" stroke-width="0.7" ` +
+                `clip-path="url(#rbcBlisterBubble)"/>`);
     },
 
     howellJolly: function () {
@@ -430,7 +447,12 @@ const rbcFigures = {
             dots.map(function (d, i) {
                 return `<circle cx="${d[0]}" cy="${d[1]}" r="${i % 3 === 0 ? 1.8 : 1.3}" fill="${RBC_STIPPLE}"/>`;
             }).join(''));
-    }
+    },
+
+    /* The normal disc with the pallor widened past half the diameter, leaving a
+       thin rim of hemoglobin. Same size as normal on purpose: hypochromia is a
+       statement about pallor, and drawing it small would teach microcytosis. */
+    hypochromic: function () { return rbcFig(rbcDisc(31, 'rbcG-hypo')); }
 };
 
 /* The two synonym pairs draw the same cell, because they ARE the same cell. The
@@ -462,22 +484,36 @@ const rbcPhotoViews = {
     basophilicStippling: { size: [2560, 2048], crop: [1101, 986, 538, 403] },
     /* A text-heavy infographic poster ("BITE CELL … SEEN IN G6PD DEFICENCY"),
        not a smear; its two inset photographs are too small to crop from. */
-    biteCells:           { hide: true }
+    biteCells:           { hide: true },
+    // The central cell, hemoglobin parted from the membrane across its middle.
+    blisterCells:        { size: [720, 545],   crop: [350, 160, 240, 180] },
+    // Around the small lymphocyte, which gives the scale for the microcytes.
+    hypochromic:         { size: [1711, 1139], crop: [690, 250, 440, 330] },
+
+    // Ring sideroblasts topic. The graded figure is shown whole: its point is
+    // the comparison across the eight panels, which no crop keeps.
+    ringSideroblastsIron: { size: [1229, 923],   crop: [580, 190, 420, 330] },
+    ringSideroblastPerls: { size: [1744, 1626],  crop: [700, 560, 500, 400] },
+    sideroblastTypes:     { size: [3106, 1583],  crop: [0, 0, 3106, 1583], wide: true }
 };
 rbcPhotoViews.teardropForms = rbcPhotoViews.teardropCells;
+
+/* Photographs with no schematic beside them (a topic that is not the red cell
+   atlas). Same figure and caption as an atlas card; a `wide`
+   view spans the row. */
+function refPhotoGrid(keys) {
+    return `<div class="refPhotoGrid">${keys.map(function (key) {
+        const view = rbcPhotoViews[key] || {};
+        return `<div class="rbcCard${view.wide ? ' refPhotoWide' : ''}">${rbcPhoto(key)}</div>`;
+    }).join('')}</div>`;
+}
 
 /* The photograph half of a card, where there is one.
 
    DRAWING AND PHOTOGRAPH TOGETHER, never one instead of the other. The schematic
    shows the defining feature at full expression with nothing else in the field;
    the photograph shows what it actually looks like among overlapping cells at
-   real stain variation.
-
-   THE UNCONFIRMED BADGE IS NOT DECORATION. Commons is contributor-curated - its
-   schistocyte category holds dog, rabbit and rat smears, and a search for
-   Howell-Jolly bodies returned a quokka - so a filename is a claim and not a
-   diagnosis. Until somebody who can tell has set `verified: true` in
-   MarrowRefImages.js, the badge says so on the image itself. */
+   real stain variation. */
 function rbcPhoto(key) {
     if (typeof rbcPhotos === 'undefined') return '';
     const p = rbcPhotos[key];
@@ -495,19 +531,21 @@ function rbcPhoto(key) {
             `left: ${(-c[0] / c[2] * 100).toFixed(2)}%; top: ${(-c[1] / c[3] * 100).toFixed(2)}%"`;
     }
 
-    const credit = p.source === 'own'
-        ? ''
-        : `<div class="rbcCredit">${p.author ? p.author + ' · ' : ''}` +
-          `<a href="${p.licenceUrl || p.source}" target="_blank" rel="noopener">${p.licence}</a></div>`;
+    /* THE CREDIT IS IN THE TOOLTIP, not on the card - the author's call, for a
+       quieter page. It is kept rather than dropped because the app is served
+       from GitHub Pages, and CC BY / CC BY-SA require the attribution wherever
+       the image is redistributed; a hover title is the least visible place that
+       still carries it. No "unconfirmed" badge either (also the author's call):
+       `verified` in MarrowRefImages.js is still recorded, just not rendered. */
+    const credit = p.source === 'own' ? ''
+        : ` - ${p.author ? p.author + ', ' : ''}${p.licence}`.replace(/"/g, '&quot;');
 
-    return `<figure class="rbcPhoto${p.verified ? '' : ' rbcPhoto--unconfirmed'}">
+    return `<figure class="rbcPhoto">
         <a class="rbcFrame${view.crop ? ' rbcFrame--crop' : ''}" href="${p.file}" target="_blank"
-           title="Open the full field"${frameStyle}>
+           title="Open the full field${credit}"${frameStyle}>
             <img src="${p.file}" alt="${p.caption}" loading="lazy"${imgStyle}>
-            ${p.verified ? '' : '<span class="rbcUnconfirmed">unconfirmed</span>'}
         </a>
         <figcaption>${p.caption}</figcaption>
-        ${credit}
     </figure>`;
 }
 
@@ -518,8 +556,8 @@ function rbcCard(spec) {
     return `<div class="rbcCard">
         <div class="rbcArt">${fig ? fig() : ''}${rbcPhoto(spec.key)}</div>
         <div class="rbcName">${spec.name}</div>
-        <div class="rbcDesc">${spec.desc}</div>
-        ${spec.seen ? `<div class="rbcSeen">${spec.seen}</div>` : ''}
+        <div class="rbcDesc"><b>Description:</b> ${spec.desc}</div>
+        ${spec.seen ? `<div class="rbcSeen"><b>Causes:</b> ${spec.seen}</div>` : ''}
     </div>`;
 }
 
@@ -908,7 +946,8 @@ referenceTopics.push({
 
 // The seventeen entries of the Blood tab's anisopoikilocytosis dropdown
 // (bloodDescriptorGroups.pbAnisoDesc), plus a normal disc to compare them
-// against. Figures are drawn from geometry - see the RED CELL FIGURES block near
+// against and hypochromic cells (a Blood tab finding of its own, not in that
+// dropdown). Figures are drawn from geometry - see the RED CELL FIGURES block near
 // the top of this file.
 //
 // GROUPED BY WHAT YOU ARE LOOKING AT, NOT ALPHABETICALLY. The dropdown is
@@ -917,8 +956,8 @@ referenceTopics.push({
 // confusable pairs side by side: two are the same cell under two names, and
 // spherocyte/microspherocyte and elliptocyte/ovalocyte differ only by degree.
 //
-// SEVEN CARDS HAVE NO PHOTOGRAPH (echinocytes, burr cells, macroovalocytes,
-// ovalocytes, microspherocytes, blister cells, bite cells): Commons had no
+// SIX CARDS HAVE NO PHOTOGRAPH (echinocytes, burr cells, macroovalocytes,
+// ovalocytes, microspherocytes, bite cells): Commons had no
 // properly licensed image, the candidate had a heavy green cast, or (bite cells)
 // the file is an infographic rather than a smear - see rbcPhotoViews.
 // Schematic-only until a real image exists.
@@ -930,26 +969,27 @@ referenceTopics.push({
         'acanthocyte', 'echinocyte', 'burr', 'schistocyte', 'keratocyte', 'helmet',
         'spherocyte', 'microspherocyte', 'elliptocyte', 'ovalocyte', 'macroovalocyte',
         'sickle', 'drepanocyte', 'teardrop', 'dacrocyte', 'target', 'codocyte',
-        'bite', 'blister', 'Heinz', 'Howell-Jolly', 'basophilic stippling'],
-    unverified: 'Drawings are schematic. Photographs are from Wikimedia Commons and have not been confirmed by a ' +
-        'pathologist. Descriptions and associations are general hematology, not a pasted source.',
+        'bite', 'blister', 'Heinz', 'Howell-Jolly', 'basophilic stippling', 'hypochromic', 'hypochromia'],
     related: ['pmf', 'fibrosis', 'dysplasia'],
     body: function () {
         return rbcGrid([
                 { key: 'normal', name: 'Normal',
-                  desc: 'Round, with central pallor about a third of the diameter.' }
+                  desc: 'Round, with central pallor about a third of the diameter.' },
+                { key: 'hypochromic', name: 'Hypochromic cells',
+                  desc: 'Central pallor enlarged to more than half the diameter, leaving a thin rim of hemoglobin.',
+                  seen: 'Iron deficiency, thalassemia, anemia of chronic disease, sideroblastic anemia.' }
             ]) +
 
             refH('Spiculated') +
             rbcGrid([
                 { key: 'echinocytes', name: 'Echinocytes',
                   desc: '10-30 short spicules, evenly spaced and of uniform length. Central pallor preserved.',
-                  seen: 'Uraemia, pyruvate kinase deficiency; often a storage or slide artefact.' },
+                  seen: 'Uremia, pyruvate kinase deficiency; often a storage or slide artefact.' },
                 { key: 'burrCells', name: 'Burr cells',
                   desc: 'Synonym for echinocytes.' },
                 { key: 'acanthocytes', name: 'Acanthocytes',
                   desc: '2-10 blunt spicules, irregular in length and spacing. Dense, without central pallor.',
-                  seen: 'Liver disease (spur cell anemia), abetalipoproteinaemia, post-splenectomy.' }
+                  seen: 'Liver disease (spur cell anemia), abetalipoproteinemia, post-splenectomy.' }
             ]) +
 
             refH('Fragmented') +
@@ -976,7 +1016,7 @@ referenceTopics.push({
                   seen: 'Hereditary elliptocytosis; iron deficiency; MDS.' },
                 { key: 'ovalocytes', name: 'Ovalocytes',
                   desc: 'Egg-shaped; less elongated than an elliptocyte.',
-                  seen: 'Megaloblastic anemia, MDS, thalassaemia.' },
+                  seen: 'Megaloblastic anemia, MDS, thalassemia.' },
                 { key: 'macroovalocytes', name: 'Macroovalocytes',
                   desc: 'Large and oval, with little or no central pallor.',
                   seen: 'Megaloblastic anemia (B12 or folate deficiency).' },
@@ -989,7 +1029,7 @@ referenceTopics.push({
             rbcGrid([
                 { key: 'teardropCells', name: 'Teardrop cells',
                   desc: 'Drawn out to a single blunt tail.',
-                  seen: 'Marrow fibrosis or infiltration; thalassaemia; megaloblastic anemia.' },
+                  seen: 'Marrow fibrosis or infiltration; thalassemia; megaloblastic anemia.' },
                 { key: 'teardropForms', name: 'Teardrop forms',
                   desc: 'Synonym for teardrop cells.' }
             ]) +
@@ -1008,7 +1048,7 @@ referenceTopics.push({
             rbcGrid([
                 { key: 'targetCells', name: 'Target cells',
                   desc: 'Central spot of hemoglobin within the zone of pallor.',
-                  seen: 'Liver disease, thalassaemia, hemoglobin C, post-splenectomy, iron deficiency.' }
+                  seen: 'Liver disease, thalassemia, hemoglobin C, post-splenectomy, iron deficiency.' }
             ]) +
 
             refH('Inclusions') +
@@ -1018,10 +1058,8 @@ referenceTopics.push({
                   seen: 'Absent or non-functioning spleen; megaloblastic anemia; MDS.' },
                 { key: 'basophilicStippling', name: 'Basophilic stippling',
                   desc: 'Fine blue-purple dots evenly distributed through the cell (ribosomal).',
-                  seen: 'Lead poisoning, thalassaemia, MDS, pyrimidine 5′-nucleotidase deficiency.' }
-            ]) +
-
-            refCite('Photographs: Wikimedia Commons (CC0, CC BY, CC BY-SA), credited under each image.');
+                  seen: 'Lead poisoning, thalassemia, MDS, pyrimidine 5′-nucleotidase deficiency.' }
+            ]);
     }
 });
 
@@ -1048,7 +1086,9 @@ referenceTopics.push({
                 ['&ge; 5%', 'Reportable. MDS-SF3B1 accounts for over 90% of MDS at this level.'],
                 ['&ge; 15%', 'Substitutes for <i>SF3B1</i> testing where unavailable. "MDS with low blasts and ' +
                     'ring sideroblasts" remains acceptable for <i>SF3B1</i>-wildtype cases at this level.']
-            ]);
+            ]) +
+
+            refPhotoGrid(['sideroblastTypes', 'ringSideroblastsIron', 'ringSideroblastPerls']);
     }
 });
 

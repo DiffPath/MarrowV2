@@ -50,6 +50,14 @@ the same phrase — "a mild shift to immaturity including rare blasts with Auer 
 morphology left behind for a sentence that will not be written simply vanishes. `bloodBlastSwallowed()`
 is the single test both halves read, rather than the condition written out twice.
 
+## Which draw the paste reports (`parseCBC`, `MarrowCBC.js`)
+Only the **newest draw** is read, and a component that draw did not measure is absent. An empty
+newest cell shows in the paste only as a wider gap after the name (two tabs, or at least twice the
+paste's own column separator), and reading past it once reported last month's automated
+differential for a CBC that had none. Each "Component" table is dated by its first column, and
+only tables dated with the paste's newest date count. A same-day **Manual Differential** table
+supplies the whole differential (the analyzer's rows are dropped rather than mixed in).
+
 ## The CBC autofill (`bloodApplyCBC`, on the `cbcParsed` event)
 A pasted CBC already answers half the Blood tab: Epic flags every result against the lab's
 reference range, so "is there anemia" is decided before the slide is on the stage, and making the
