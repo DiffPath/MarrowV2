@@ -50,9 +50,9 @@ const templateConfig = {
 
     copyButtons: [
         { id: 'newCaseBtn',   label: 'New Case',      icon: 'fas fa-file' },
-        { id: 'copyFinal',    label: 'Copy Final',    icon: 'fas fa-copy' },
-        { id: 'copyComment',  label: 'Copy Comment',  icon: 'fas fa-copy' },
-        { id: 'copyClinical', label: 'Copy Clinical', icon: 'fas fa-copy' }
+        { id: 'copyFinal',    label: 'Copy Final',    icon: 'fas fa-copy', shortcut: '1' },
+        { id: 'copyComment',  label: 'Copy Comment',  icon: 'fas fa-copy', shortcut: '2' },
+        { id: 'copyPBResults', label: 'Copy PB Results', icon: 'fas fa-copy', shortcut: '8' }
     ],
 
     /* Which button copies which report sections. Declared per template because
@@ -63,7 +63,7 @@ const templateConfig = {
     copyClaims: {
         copyFinal:    ['pbFinal'],
         copyComment:  ['pbCommentSection'],
-        copyClinical: ['cbc']
+        copyPBResults: ['cbc']
     },
 
     newButton: {

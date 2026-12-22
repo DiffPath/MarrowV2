@@ -1599,9 +1599,21 @@ function findingImmatureGranulocytes() {
    near absence of erythroblasts from an otherwise normal marrow (< 1% erythroblasts
    on the marrow differential count)". The same paragraph allows "a few
    proerythroblasts and/or basophilic erythroblasts … not exceeding 5%", which the
-   counter cannot separate from later erythroid forms, so 1% is the line and the
-   PRCA card says the rest. It scores and never gates. */
+   counter cannot separate from later erythroid forms, so 1% is the line for
+   ABSENT. It used to be the line for pure red cell aplasia's gate as well, and that
+   excluded the entity whenever a few erythroblasts were counted - which the same
+   paragraph says is expected. The gate now reads `markedlyReduced` below. */
 const LINEAGE_ABSENT_PCT = 1;
+
+/* MARKEDLY REDUCED, the erythroid line's other threshold: the 5% the same source
+   allows for the early forms a pure red cell aplasia may still show, and a raised
+   M:E ratio as the deciding reading between 5% and 10% (the row's normal floor is
+   15%). 10:1 is about where a 5-10% erythroid share sits beside a normal myeloid
+   one, so it carries the same meaning by the other arithmetic route rather than
+   adding a second finding. */
+const ERYTHROID_MARKED_PCT = 5;
+const ERYTHROID_REDUCED_PCT = 10;
+const ERYTHROID_MARKED_ME = 10;
 
 /* The low end of a counter row's own reference range, or null where the row
    publishes none. */
@@ -1710,8 +1722,19 @@ function findingLineages() {
     const lymphFloor = aspCells.filter(function (c) { return c.id === 'lymph'; })[0];
     const lymphPct = pctOf(['lymph']);
 
+    const erythroid = findingLineageQuantity('aspEryth', pctOf(['nrbc']), aspCellFloor('nrbc'));
+    const me = asp.me ? asp.me.value : null;
+    /* Counted: below 5% yes, 10% or more no, between them the M:E decides. Not
+       counted: the chip, exactly as `absent` reads it ("markedly decreased" yes,
+       adequate or increased no, a bare "decreased" unknown). */
+    erythroid.markedlyReduced = erythroid.pct !== null
+        ? (erythroid.pct < ERYTHROID_MARKED_PCT ? true
+            : erythroid.pct >= ERYTHROID_REDUCED_PCT ? false
+                : (me !== null && me >= ERYTHROID_MARKED_ME ? true : null))
+        : findingLineageAbsentByChip(erythroid.decreased, findingMarkedly('aspEryth'));
+
     return {
-        erythroid: findingLineageQuantity('aspEryth', pctOf(['nrbc']), aspCellFloor('nrbc')),
+        erythroid: erythroid,
         granulocytic: gran,
         megakaryocytic: {
             chip: toggleGroupValue('aspMega') || toggleGroupValue('coreMeg') || null,

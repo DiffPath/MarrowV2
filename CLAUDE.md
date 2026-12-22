@@ -69,87 +69,30 @@ before working on that file, not before every session. This table is a summary;
 | `MarrowFindings.js` | `marrowFindings()`, one normalised **three-valued** view of the whole case. Deliberately the ONE file that knows other tabs' group names | [docs/diagnosis.md](docs/diagnosis.md) |
 | `MarrowDx*.js` (thirteen files) | the Diagnosis tab: a gated, scored suggestion engine over `marrowFindings()`. Registers `dxCommentSection`. **Open the one family you need, not the set** — see below | [docs/diagnosis.md](docs/diagnosis.md), [mpn](docs/diagnosis-mpn.md), [aml](docs/diagnosis-aml.md), [mds/mpn](docs/diagnosis-mds-mpn.md), [bmf](docs/diagnosis-bmf.md), [lymphoid](docs/diagnosis-lymphoid.md) |
 
-**The Diagnosis tab is thirteen files, split by disease family**, because one entity's criteria box is
-the unit of work and it should be the unit of reading. `MarrowDxKernel.js` holds the three-valued
-helpers, the shared gates and thresholds, the shared formatters (`dxLower`, `dxPct`, `dxNameLine`)
-and `dxRules` **declared empty**; each family file appends to it with `dxRules.push(...)`, so the
-`<script>` order in `Marrow.html` *is* the rule table's order. Then `MarrowDxEngine.js` scores and
-ranks, and `MarrowDxPanel.js` renders.
+**The Diagnosis tab is thirteen files, split by disease family: open the one family you need, not
+the set.** `MarrowDxKernel.js` declares `dxRules` empty and each family file appends with
+`dxRules.push(...)`, so the `<script>` order in `Marrow.html` *is* the rule table's order. Ordering
+constraints, all stated in `Marrow.html`: kernel first; `MarrowDxMpn` before `MarrowDxMdsMpn` and
+`MarrowDxCh` before `MarrowDxBmf` (each reads the other at load time, so the wrong order is a
+`ReferenceError`, not a subtle bug); `MarrowDxLikelihood` after all eight families and before the
+engine; then engine, `MarrowDxSteps`, panel. The family-to-file table, the likelihood registry, the
+lymphoid axis (`dxAxis`) and the workup prior (`dxWorkupBonus`) are in
+[docs/diagnosis.md](docs/diagnosis.md) under "File layout and load order".
 
-| file | family |
-|---|---|
-| `MarrowDxMds.js` | myelodysplastic neoplasms (and `dxMdsCaution`, worn by all of them) |
-| `MarrowDxMpn.js` | myeloproliferative neoplasms (and `dxMpn`, which CMML also reads) |
-| `MarrowDxMdsMpn.js` | the MDS/MPN overlap — CMML |
-| `MarrowDxAml.js` | acute myeloid leukaemia |
-| `MarrowDxPcn.js` | the plasma cell family: plasma cell neoplasm, MGUS, no evidence of a PCN. **Marrow-side criteria only, written without a pasted chapter** — the comments say what serum studies must still settle, and the rules should be read against the MGUS/myeloma chapters when they are pasted |
-| `MarrowDxCh.js` | the boundaries: CHIP, CCUS, ICUS, no neoplasm |
-| `MarrowDxBmf.js` | bone marrow failure: aplastic anemia and the three single-lineage aplasias (pure red cell aplasia, acquired amegakaryocytic thrombocytopenia, agranulocytosis). **The one family with no classification behind it** — neither WHO-HAEM5 nor ICC classifies a non-neoplasm, so no criteria box exists to paste and the `docs/who/` remedy is permanently unavailable. Read instead against the full-text literature (BSH 2024 and DeZern 2021 for AA, the Cleveland Clinic PRCA series, Andrès 2019), which the four `bmf` reference topics cite. Loads after `MarrowDxCh` (it reads `dxExcludeDefinedNeoplasm` at load time) |
-| `MarrowDxLymphoid.js` | the lymphoid axis: no infiltrate / benign lymphoid aggregates / involvement by a lymphoid neoplasm / indeterminate. **Phase 1 of three, and it names no entity** — a marrow does not classify a lymphoid neoplasm and this app records no flow cytometry at all, so the rules answer involvement and pattern and hand classification off in the comment. **The only family declaring `axis: 'lymphoid'`**, which is why `dxAxis` exists |
+**The WHO/ICC source text lives in `docs/who/*.md`, verbatim. Never edit, reflow or summarise
+them; correct the code against them.** Every pasted source has corrected the text written from
+memory before it, almost always in the *shape* of a rule (an accepted path, a disjunction ending in
+a negative, an open list closed) rather than in a threshold. Read the accepted paths before the
+numbers. Every myeloid entity has its pasted chapter; the plasma cell family does not, and marrow
+failure (`MarrowDxBmf.js`) never can, since no classification covers a non-neoplasm.
 
-**`MarrowDxLikelihood.js` is the one file keyed by input rather than by
-entity.** It holds the per-input likelihood registry — each finding declared once, with a family
-default, per-entity overrides, an explicit `against` weight for the false case, and optional
-`ladder` groups so threshold rungs compete instead of stacking. It loads **after all eight family
-files and before the engine**: its audit checks every entity weight against the finished `dxRules`
-(a weight naming no rule is otherwise a typo that never fires and never complains), and the engine
-calls into it from `dxEvaluate`.
-
-**The WHO/ICC source text lives in `docs/who/*.md`, verbatim.** Fifteen WHO chapters and tables —
-the whole MDS family, clonal haematopoiesis with Table 2.02, MDS/MPN with CMML, four MPN entities
-(CML, PV, ET, PMF — the last carrying both the prefibrotic and the fibrotic criteria box), and
-Table 2.03, the myelofibrosis grading system — plus the full ICC paper. Never edit, reflow or
-summarise them; correct the code against them. The MDS-family ten were recovered from session
-transcripts after being lost to a context clear, which is the reason they are in the repo at all.
-
-**Every pasted source has corrected the text written from memory before it, almost always in the
-*shape* of a rule (an accepted path, a disjunction ending in a negative, an open list closed) rather
-than in a threshold. Read the accepted paths before the numbers.** Every myeloid entity the
-Diagnosis tab ranks now has its pasted chapter in `docs/who/`; the plasma cell family is the
-exception. The paste-by-paste log of what each source corrected, the ICC paper included, is in
-[docs/diagnosis.md](docs/diagnosis.md) under "Source paste history".
-
-**The CCUS chapter also defines ICUS** — one sentence, and it spells it "idiopathic cytopenia of
-**unknown** significance" where the literature, this app's `icus` rule name and the initialism as
-everyone says it use "undetermined". The rule's `who` string is report-facing and still says
-"undetermined"; changing it has not been done and is the user's call.
-
-`docs/who/` now has a second consumer: the reference section (`MarrowRefData.js`)
-transcribes its criteria boxes for the reader. That five-for-five record is exactly why
-**a topic written from memory carries an `unverified` sentence, which renders as an amber
-line above the criteria and a chip on its index row.** Clearing such a flag is the same act
-as correcting a rule and carries the same standard — paste the source, read the topic
-against it, then clear it. Three flags have been cleared that way and **every one was
-covering a real error**, including a megakaryocyte count wrong by fivefold; five remain, all
-because no criteria box has been pasted for them. Provenance for the *transcribed* topics is
-a `//` comment above each one, deliberately not rendered.
+**ICUS spelling:** the CCUS chapter says "idiopathic cytopenia of **unknown** significance"; the
+`icus` rule's report-facing `who` string says "undetermined". Changing it is the user's call.
 
 **A quantitative claim outside a criteria box carries a literature citation (`refCite`) or
-an `unverified` flag** — those are the only two honest states, and shipping a number with
-neither is what produced that fivefold error. See [docs/reference.md](docs/reference.md).
-
-Each family file holds **its own helpers above its own rules**, which is the property that makes the
-split worth having. Four ordering constraints, all stated in `Marrow.html`: kernel first;
-`MarrowDxMpn` before `MarrowDxMdsMpn` (the CMML rule reads `dxMpn` at load time, so the wrong order
-is a `ReferenceError`, not a subtle bug); `MarrowDxCh` before `MarrowDxBmf` for the same kind of
-reason (the aplastic anemia rule reads `dxExcludeDefinedNeoplasm`); engine, then **`MarrowDxSteps`**
-(the Differential view — it reads the engine's evaluated result and `dxRankScore`, and the panel
-calls into it), then panel, after all eight families.
-
-**The lymphoid rules are the one family that is not a myeloid question, and `dxAxis` is what says
-so.** A marrow can be a myelodysplastic neoplasm *and* carry a lymphoid infiltrate, so those
-candidates are not alternatives and must not be ranked against each other. The axis defaults to
-`'myeloid'` and changes exactly two behaviours: the residual-category demotion only fires on a
-better fit for the **same** question, and the Differential view takes its threshold per axis and
-renders one table each. See [docs/diagnosis-lymphoid.md](docs/diagnosis-lymphoid.md).
-
-**The Specimen tab's template selection is a prior on the ranking** (`dxWorkupBonus`,
-`MarrowDxEngine.js`): the workup's family gets `DX_WORKUP_POINTS` and — the one exception to
-"only case evidence lifts a candidate" — escapes `unassessed`, so choosing "Rule out plasma cell
-neoplasm" on an otherwise blank form makes the differential exactly that family's three
-candidates. Family-scoped on purpose: an MDS workup must not lift AML candidates across the
-exact boundary the workup was opened to judge. `lymphoma` is mapped but has no rules yet.
-The template type still emits no report text of its own.
+an `unverified` flag.** Those are the only two honest states, and shipping a number with
+neither is what produced a megakaryocyte count wrong by fivefold. Clearing a flag means pasting the
+source and reading the topic against it. See [docs/reference.md](docs/reference.md).
 
 **Report sections combine two specimens under one dynamic heading.** The aspirate section prints the
 aspirate smear and the touch preparation together, and the core section does the same for the core
@@ -160,10 +103,7 @@ takes its heading down with it. There is no separate `touch` or `clot` registrat
 Entry pages are identical copies except for one line: the `<script>` that loads their
 config. A config defines the page title, drawer links, input tabs, copy buttons, and
 settings tabs. **To spin up a new template**: duplicate an entry page, point its config
-`<script>` at a new `<Name>Config.js`, and write that config. The entry pages also
-contain the fixed chrome markup and the empty mount points (`#navLinks`, `#inputTabBar`,
-`#inputBodies`, `#copyButtonBar`, `#settingTabBar`, `#settingBodies`) the shell fills at
-runtime.
+`<script>` at a new `<Name>Config.js`, and write that config.
 
 There are no ES modules. Files communicate through globals at script scope, so load
 order matters: the config script must load before `Template.js` (both at the bottom of
@@ -263,16 +203,16 @@ pad silently drops to defaults for anyone with saved bindings.
 ## Conventions & gotchas
 
 - The `.copyHeader` copy buttons are wired in **`MarrowReport.js`** (the section registry owns
-  what each copies): Copy Final → `spec`, Copy Comment → `dxCommentSection`, Copy Clinical →
-  `cbc`, and Copy Microscopic → **everything unclaimed**, derived from the registry so a new
-  section is microscopic by default. Each copies whole visible containers as `text/html` +
-  `text/plain` via the async clipboard API, falling back to the old app's synthesized-copy-event
-  trick (which works from `file://`). `newMarrowBtn` clears the worksheet: confirm,
+  what each copies): Copy Final → `spec`, Copy Comment → `dxCommentSection`, Copy PB Results →
+  `cbc` (Epic's Peripheral blood results field, not Clinical information), and Copy Microscopic → **everything unclaimed**, derived from the registry so a new
+  section is microscopic by default. A copy button's config `shortcut` digit (Ctrl+Alt+Shift+<digit>)
+  is the seam **`EpicPaste.ahk`** drives, and **the shortcut digits are Epic's Alt digits** (Final
+  is 1), so keep them matched. The script finds the template by **window title** (`pageTitle`), so
+  renaming a page title means updating `TemplateTitles` in the script. `newMarrowBtn` clears the worksheet: confirm,
   `marrowNewCase()`, then `location.reload()` — a fresh load is the canonical empty state, so
   there is no clear-list to keep complete, and the `marrowNewCase()` call is what stops the
-  reload from restoring the autosave draft of the case just cleared. The old app's Epic HTML+RTF
-  "Method 5" path for the final-diagnosis bullet is deliberately not ported until that line
-  itself is rebuilt.
+  reload from restoring the autosave draft of the case just cleared. The clipboard path, the
+  two-press design and Epic's field keys are in [docs/epic-paste.md](docs/epic-paste.md).
 
 - When rebuilding, prefer data-driven UI over hard-coded markup: the original populated
   its dropdowns at runtime from data objects via `data-selectType` / `data-parentID`.
@@ -348,4 +288,5 @@ Read the one you need; none of these load automatically.
 - [The differential counter](docs/counter.md) — The engine, its sound, its settings, and the cross-tab applySettings clobber.
 - [Panel layout and report-side tables](docs/layout.md) — The scroll chain, the two header bars, the shared .dataTable.
 - [The template-type highlight cue](docs/highlight-cue.md) — Which inputs a workup turns on, and why the box is a box-shadow.
+- [Pasting into Epic](docs/epic-paste.md) — The copy buttons' shortcut chords, `EpicPaste.ahk`, and why it takes two presses.
 

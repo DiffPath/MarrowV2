@@ -683,14 +683,17 @@ dxRules.push(
         requires: [
             /* ALWAYS ANSWERED (a CBC), and the subject of the entity. */
             ['anemia', function (f) { return f.cytopenia.anemia; }],
-            /* THE ENTITY ITSELF. `absent` is the counted erythroid share below
-               1% where a differential exists, and a markedly-decreased chip
-               where it does not — see findingLineageQuantity. A gate because
-               nothing else in this table is compatible with it: an erythroid
-               line that is simply reduced is not this diagnosis, and the rule
-               would otherwise collect every anemic marrow with a raised M:E. */
+            /* THE ENTITY ITSELF, and it read `absent` (below 1%) when the label
+               always said "or markedly reduced". So a marrow with a very high M:E
+               and a few erythroblasts on the count - which Means 2016 expects ("a
+               few proerythroblasts and/or basophilic erythroblasts … not
+               exceeding 5%") - was EXCLUDED, on the finding that should have made
+               it likelier (the author's report). `markedlyReduced` is below 5%,
+               or 5-10% with an M:E of 10:1 or more, or the markedly-decreased
+               chip - see findingLineages. Still a gate: an erythroid line that is
+               merely reduced is not this diagnosis. */
             ['erythroid precursors absent or markedly reduced', function (f) {
-                return f.lineages.erythroid.absent;
+                return f.lineages.erythroid.markedlyReduced;
             }],
             dxGate.lowBlasts
         ],
@@ -756,8 +759,23 @@ dxRules.push(
                the count where there is one and the chip where there is not, which
                is what the clause was trying to say all along. The ratio is still
                printed in the comment, where it informs without scoring. */
-            ['erythroid precursors absent or markedly reduced', 4, function (f) {
+            /* +5 AND +4, priced as a finding rare across the whole field: an
+               erythroid line this depleted beside intact granulocytic and
+               megakaryocytic lines is almost nothing else (aplastic anemia takes
+               the other lines with it, and the expects above say so). At +4 for
+               aplasia alone the rule TIED an MDS-LB scored on nothing but anemia
+               and its prior, whenever the erythroid dysplasia row was blank -
+               which it unavoidably is when there are no erythroblasts to assess. */
+            ['erythroid aplasia (precursors below 1%)', 5, function (f) {
                 return f.lineages.erythroid.absent;
+            }],
+            /* The near-absent rung, and exclusive of the one above so a single
+               observation is never paid twice: a few erythroblasts, or a high M:E,
+               is the commoner picture of the same entity and nearly as specific
+               against the field. */
+            ['erythroid precursors markedly reduced (few erythroblasts, high M:E ratio)', 4, function (f) {
+                if (f.lineages.erythroid.absent === true) return false;
+                return f.lineages.erythroid.markedlyReduced;
             }],
             ['a normocellular marrow', 1, function (f) {
                 return f.cellularity.quality === 'normocellular' ? true : null;

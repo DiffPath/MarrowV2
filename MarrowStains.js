@@ -811,28 +811,29 @@ function syncTemplateStains() {
    so the bytes live in one place.
 -------------------------------------------------------------------------- */
 
-function stainTableHTML(rows, specimen, first) {
+function stainTableHTML(rows, specimen) {
     const body = rows.map(function (row) {
         return `<tr><td style="${REPORT_TABLE_NAME}">${row[0]}</td>` +
             `<td style="${REPORT_TABLE_VALUE}">${row[1]}</td></tr>`;
     }).join('');
-    // The first block sits tight under the section heading; every later one takes
-    // the 8pt that separates it from the table above — REPORT_HEADING's spacing,
-    // reused rather than restated.
-    const label = first ? REPORT_SUBLABEL : REPORT_HEADING;
-    return `<p style="${label}">${specimen}</p><table style="${REPORT_TABLE}">${body}</table>`;
+    return `<p style="${REPORT_SUBLABEL}">${specimen}</p><table style="${REPORT_TABLE}">${body}</table>`;
 }
 
+/* THE GAP BETWEEN TWO SPECIMEN BLOCKS IS A <br>, NOT A MARGIN. It used to be
+   REPORT_HEADING's 8pt margin-top on the second sub-label, which Epic strips on
+   paste (see copyPayload, MarrowReport.js), so an aspirate table and a core
+   table ran together. A literal break inside the section survives every
+   editor, the same blank line the CBC and differential tables end with. Only
+   BETWEEN blocks: the section's own end is spaced by the copy seam. */
 function fillStainSection(section) {
-    let html = '';
+    const blocks = [];
     stainLists.filter(function (l) { return l.section === section; }).forEach(function (l) {
         const rows = stainNamed(l.group).map(function (key) {
             return [stainVocabulary[key].label, stainResultText(l.group, key)];
         });
-        if (!rows.length) return;
-        html += stainTableHTML(rows, l.specimen, html === '');
+        if (rows.length) blocks.push(stainTableHTML(rows, l.specimen));
     });
-    return html;
+    return blocks.join('<br>');
 }
 
 function fillSpecialStains() { return fillStainSection('special'); }

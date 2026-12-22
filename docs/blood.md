@@ -54,7 +54,13 @@ is the single test both halves read, rather than the condition written out twice
 Only the **newest draw** is read, and a component that draw did not measure is absent. An empty
 newest cell shows in the paste only as a wider gap after the name (two tabs, or at least twice the
 paste's own column separator), and reading past it once reported last month's automated
-differential for a CBC that had none. Each "Component" table is dated by its first column, and
+differential for a CBC that had none. **That gap rule holds only when every gap is a whole number of
+separators.** A paste that pads its columns makes a flagged `9.8 (L)` sit closer to its name than a
+plain `7.2`, so the narrowest gap was a flagged row's and every unflagged value read as an empty
+cell: the table came out as the abnormal results only. Any gap that is not a multiple of the
+narrowest switches to column geometry (`cbcPaddedFilled`): the earliest-ending first cell is
+certainly in the newest column, and a row is filled when its first cell starts before that end.
+Each "Component" table is dated by its first column, and
 only tables dated with the paste's newest date count. A same-day **Manual Differential** table
 supplies the whole differential (the analyzer's rows are dropped rather than mixed in).
 

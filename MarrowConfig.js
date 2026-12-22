@@ -56,10 +56,10 @@ const templateConfig = {
        inert until handlers are attached by id. */
     copyButtons: [
         { id: 'newMarrowBtn', label: 'New Marrow',       icon: 'fas fa-file' },
-        { id: 'spec',         label: 'Copy Final',       icon: 'fas fa-copy' },
-        { id: 'copyComment',  label: 'Copy Comment',     icon: 'fas fa-copy' },
-        { id: 'copyClinical', label: 'Copy Clinical',    icon: 'fas fa-copy' },
-        { id: 'microscopic',  label: 'Copy Microscopic', icon: 'fas fa-copy' }
+        { id: 'spec',         label: 'Copy Final',       icon: 'fas fa-copy', shortcut: '1' },
+        { id: 'copyComment',  label: 'Copy Comment',     icon: 'fas fa-copy', shortcut: '2' },
+        { id: 'copyPBResults', label: 'Copy PB Results', icon: 'fas fa-copy', shortcut: '8' },
+        { id: 'microscopic',  label: 'Copy Microscopic', icon: 'fas fa-copy', shortcut: '4' }
     ],
 
     /* Settings sub-tabs (tab group "settingTab"). */

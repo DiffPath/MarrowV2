@@ -201,14 +201,60 @@ function cbcTables(lines) {
     return tables;
 }
 
-/* A component line split into name, the gap after it, and the text after that. */
+/* A component line split into name, the gap after it, and the text after that.
+   `lead` is the indent before the name, so a cell's offset from the start of the
+   line can be measured as well as its offset from the end of the name. */
 function cbcRowParts(line) {
-    const trimmed = line.replace(/^\s+/, '');
+    const lead = line.match(/^\s*/)[0].length;
+    const trimmed = line.slice(lead);
     const m = trimmed.match(CBC_NAME_PATTERN);
     if (!m) return null;
     const rest = trimmed.slice(m[1].length);
     const gap = rest.match(/^[ \t]*/)[0];
-    return { name: m[1], gap: gap, text: rest.slice(gap.length) };
+    return { name: m[1], gap: gap, text: rest.slice(gap.length), lead: lead };
+}
+
+/* The first cell's span, measured two ways: from the end of the name (`rel`) and
+   from the start of the line (`abs`). Which one is the grid's depends on whether
+   the paste padded the name column; cbcPaddedFilled() decides. */
+function cbcCellSpan(p) {
+    const width = p.text.split(/\t| {2,}/)[0].trim().length;
+    const rel = p.gap.length;
+    const abs = p.lead + p.name.length + rel;
+    return { rel: [rel, rel + width], abs: [abs, abs + width] };
+}
+
+/* A SPACE-PADDED GRID: WHICH ROWS' FIRST CELL IS THE NEWEST COLUMN.
+
+   When the paste pads its columns, the gap after a name is not a constant
+   separator: it shrinks as the cell widens, so a flagged "9.8 (L)" sits closer
+   to its name than a plain "7.2". Taking the narrowest gap as the separator then
+   read every unflagged value as an empty newest cell, and the table came out as
+   the abnormal results only (the author's report).
+
+   Column geometry answers it instead. Every cell in the newest column ends
+   before any cell in the next column starts, so the earliest-ending first cell
+   is certainly a newest one, and a row is filled exactly when its first cell
+   starts before that end. Measured in whichever frame the grid is aligned in:
+   the one where most first cells share a start (left-aligned) or an end
+   (right-aligned). Returns the set of filled row indexes. */
+function cbcPaddedFilled(spans) {
+    function cluster(frame) {
+        const counts = {};
+        let best = 0;
+        spans.forEach(function (s) {
+            ['s' + s[frame][0], 'e' + s[frame][1]].forEach(function (k) {
+                counts[k] = (counts[k] || 0) + 1;
+                best = Math.max(best, counts[k]);
+            });
+        });
+        return best;
+    }
+    const frame = cluster('abs') >= cluster('rel') ? 'abs' : 'rel';
+    const end = Math.min.apply(null, spans.map(function (s) { return s[frame][1]; }));
+    const filled = new Set();
+    spans.forEach(function (s, i) { if (s[frame][0] < end) filled.add(i); });
+    return filled;
 }
 
 function parseCBC(raw) {
@@ -219,18 +265,21 @@ function parseCBC(raw) {
 
     // The paste's column separator: the narrowest all-space gap after a name
     // that is followed by a value. An empty first cell is at least twice that.
-    let separator = Infinity;
+    // That holds only where every gap IS a whole number of separators (tabs
+    // turned into runs of spaces); a gap that is not one means the paste padded
+    // its columns, and the grid's geometry decides instead (cbcPaddedFilled).
+    const spaceGaps = [];
     lines.forEach(function (line) {
         const p = cbcRowParts(line);
-        if (p && p.text && !p.gap.includes('\t') && p.gap.length >= 2) {
-            separator = Math.min(separator, p.gap.length);
-        }
+        if (p && p.text && !p.gap.includes('\t') && p.gap.length) spaceGaps.push(p.gap.length);
     });
+    const separator = spaceGaps.length ? Math.min.apply(null, spaceGaps) : Infinity;
+    const padded = spaceGaps.some(function (g) { return separator < 2 || g % separator !== 0; });
 
-    function newestCell(p) {
+    function newestCell(p, emptyBySpaces) {
         if (!p.text) return null;
         const tabs = (p.gap.match(/\t/g) || []).length;
-        const empty = tabs ? tabs >= 2 : p.gap.length >= 2 * separator;
+        const empty = tabs ? tabs >= 2 : emptyBySpaces;
         if (empty) return null;
         const first = p.text.split(/\t| {2,}/)[0].trim();
         const m = first.match(/^(-?\d+(?:\.\d+)?)\s*(.*)$/);
@@ -244,11 +293,17 @@ function parseCBC(raw) {
     const current = tables
         .filter(function (t) { return t.date === null || t.date === newest; })
         .map(function (t) {
+            const parts = t.lines.map(cbcRowParts).filter(function (p) { return p && p.text; });
+            const spaced = parts.filter(function (p) { return !p.gap.includes('\t'); });
+            const filled = padded && spaced.length ? cbcPaddedFilled(spaced.map(cbcCellSpan)) : null;
+
             const found = {};
-            t.lines.forEach(function (line) {
-                const p = cbcRowParts(line);
-                if (!p || p.name in found) return;
-                const cell = newestCell(p);
+            parts.forEach(function (p) {
+                if (p.name in found) return;
+                const emptyBySpaces = filled
+                    ? !filled.has(spaced.indexOf(p))
+                    : p.gap.length >= 2 * separator;
+                const cell = newestCell(p, emptyBySpaces);
                 if (cell) found[p.name] = cell;
             });
             return { manual: t.manual, found: found };

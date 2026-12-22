@@ -60,9 +60,10 @@ composed from one `REPORT_TYPE` by `reportBlockStyle(top, bottom)` — the margi
 that ever differed, and three retyped copies of a font stack is three fonts waiting to happen. The
 composed `REPORT_PARAGRAPH` and `REPORT_HEADING` are byte-identical to the literals they replaced.
 `REPORT_SUBLABEL` is the specimen name above a table: not bold, because the section heading above it
-is the bold line and a second one reads as a second section. The 8pt separating one specimen block
-from the next **is** `REPORT_HEADING`'s spacing and is reused rather than restated as a fourth style
-identical to it.
+is the bold line and a second one reads as a second section. **One specimen block is separated from
+the next by a literal `<br>`, not a margin.** It used to be `REPORT_HEADING`'s 8pt margin-top on the
+second sub-label, which Epic strips on paste, so an aspirate and a core immunostain table ran
+together there. The break sits inside the section, between blocks only.
 
 **The counter keys are a setting, and a rebind TRANSLITERATES every tape.** `stainPositiveKey` /
 `stainNegativeKey` default to `+`/`-` (the original's) and live in **Counter Settings**, beside the

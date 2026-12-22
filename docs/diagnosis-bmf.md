@@ -184,6 +184,18 @@ arithmetic routes**, so a counted case was paid twice for one finding. Both are 
 `erythroid.absent` clause, which reads the count where there is one and the chip where there is
 not; the ratio is printed in the comment, where it informs without scoring.
 
+**And then the gate itself was too strict (2026-10-01, the author's report).** It read `absent` —
+below 1% — so a marrow with a very high M:E and a few erythroblasts on the count was *excluded*, on
+the very picture that should have made it likelier. Means 2016 expects exactly that: "a few
+proerythroblasts and/or basophilic erythroblasts … not exceeding 5%". The gate now reads
+`erythroid.markedlyReduced` (`findingLineages`): counted below 5%, or 5–10% with an M:E of 10:1 or
+more, or the markedly-decreased chip. It scores in two exclusive rungs, aplasia below 1% +5 and
+markedly reduced +4 — raised from a single +4, which tied an MDS-LB scored on anemia and its prior
+alone whenever the erythroid dysplasia row was blank, as it must be with no erythroblasts to judge.
+`lineageAplasia` reads the same field for the erythroid line, so a markedly reduced line explains
+the anemia for ICUS/CCUS too. Synthetic cohort, 0–5% erythroid: PRCA first in 90–98% of cases, no
+other presentation worse.
+
 **`dxLikelihood.lineageAplasia` is the other half of that fix.** ICUS was being paid full price for
 an "unexplained" cytopenia that had just been explained — a marrow with no erythroid precursors
 accounts for the anemia completely, and "idiopathic", "of undetermined significance" and "no

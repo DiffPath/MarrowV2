@@ -1010,8 +1010,11 @@ dxLikelihood.lineageAplasia = {
         'UNEXPLAINED; a demonstrated single-lineage aplasia is an explanation. No weight is ' +
         'declared for the marrow failure rules here — each scores its own lineage in its own ' +
         'supports, since which lineage is missing is the whole difference between them.',
+    /* The erythroid line reads MARKEDLY REDUCED, not absent: a few erythroblasts
+       or a very high M:E explains an anemia exactly as well as none at all, and is
+       the commoner picture of pure red cell aplasia (see findingLineages). */
     test: function (f) {
-        return dxAnyOf([f.lineages.erythroid.absent, f.lineages.granulocytic.absent,
+        return dxAnyOf([f.lineages.erythroid.markedlyReduced, f.lineages.granulocytic.absent,
             f.lineages.megakaryocytic.absent]);
     },
     entity: {

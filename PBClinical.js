@@ -16,9 +16,10 @@
    removed at the author's instruction. The `pbHeader` report section went with
    them, so the report now opens on the CBC table.
 
-   "Clinical" still names this file and the Copy Clinical button honestly: the
-   CBC is the clinical data on this page, and that button copies the `cbc`
-   section (see templateConfig.copyClaims).
+   "Clinical" still names this file honestly: the CBC is the clinical data on
+   this page. Its button is Copy PB Results, because in Epic the CBC table goes
+   in the Peripheral blood results field (Alt+8), not Clinical information (see
+   templateConfig.copyClaims and EpicPaste.ahk).
 
    PHI: the paste box carries `noSave`, the marker MarrowSave.js's capture skips.
    Nothing here is persisted; see docs/save.md.

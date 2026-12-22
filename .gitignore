@@ -5,3 +5,6 @@ docs/who/
 
 # Editor/backup clutter
 *.bak
+
+# EpicPaste.ahk diagnostic log (per machine)
+EpicPaste.log

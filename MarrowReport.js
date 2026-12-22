@@ -98,9 +98,8 @@ const REPORT_HEADING = reportBlockStyle('8.0pt', '0in');
    section. No margin at all: it sits tight under the heading, and tight above
    the table it labels, for the same reason a heading does.
 
-   The 8pt that separates one specimen block from the NEXT is REPORT_HEADING's
-   spacing, and the stain fills reuse it for every block after the first rather
-   than declaring a fourth style that would be identical to it. */
+   What separates one specimen block from the NEXT is a literal <br>, not a
+   margin (fillStainSection, MarrowStains.js): Epic strips margins on paste. */
 const REPORT_SUBLABEL = reportBlockStyle('0in', '0in');
 
 /* The stain tables, which are report output and so are styled inline like
@@ -389,7 +388,7 @@ document.addEventListener('DOMContentLoaded', function () {
 const COPY_CLAIMED = (typeof templateConfig !== 'undefined' && templateConfig.copyClaims) || {
     spec:         ['spec'],
     copyComment:  ['dxCommentSection'],
-    copyClinical: ['cbc']
+    copyPBResults: ['cbc']
 };
 
 const COPY_CATCH_ALL = (typeof templateConfig !== 'undefined' && templateConfig.copyCatchAll !== undefined)
@@ -519,6 +518,26 @@ async function copyToClipboard(payload) {
         return copyViaExecCommand(payload);
     }
 }
+
+/* Ctrl+Alt+Shift+<digit> clicks the copy button whose config entry carries that
+   `shortcut`. Not meant for typing by hand: it is the seam EpicPaste.ahk drives.
+   The script brings this window forward, sends the chord, waits for the
+   clipboard to fill, and pastes into the Epic field the user was in. Matched on
+   e.code because Shift turns e.key into '!' and '@'. Capture phase so no
+   field-level handler (the counter tapes, the comment editor) sees it first. A
+   digit no button claims, or a section with nothing in it, does nothing - no
+   "No text to copy" toast: the script asks for every section in turn and skips
+   the empty ones itself, so the toast would only read as a failure mid-run. */
+document.addEventListener('keydown', function (e) {
+    if (!(e.ctrlKey && e.altKey && e.shiftKey) || e.metaKey || e.repeat) return;
+    const digit = /^Digit(\d)$/.exec(e.code);
+    if (!digit) return;
+    e.preventDefault();
+    const buttons = (typeof templateConfig !== 'undefined' && templateConfig.copyButtons) || [];
+    const button = buttons.find(function (b) { return b.shortcut === digit[1]; });
+    if (!button || !copyPayload(copySectionIds(button.id))) return;
+    document.getElementById(button.id)?.click();
+}, true);
 
 /* Wired on the same event the sections are built on; listeners run in add
    order, so the containers exist by the time this runs. */

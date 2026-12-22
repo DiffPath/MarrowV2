@@ -3,13 +3,86 @@
 > Split out of the root `CLAUDE.md` so it is read on demand rather than loaded every
 > session. The engine: gates vs points, three-valued logic, buckets, the comment.
 
+## File layout and load order
+
+> Moved here from the root `CLAUDE.md`, which keeps the load-order constraints and the
+> `docs/who/` rule.
+
+**The Diagnosis tab is thirteen files, split by disease family**, because one entity's criteria box is
+the unit of work and it should be the unit of reading. `MarrowDxKernel.js` holds the three-valued
+helpers, the shared gates and thresholds, the shared formatters (`dxLower`, `dxPct`, `dxNameLine`)
+and `dxRules` **declared empty**; each family file appends to it with `dxRules.push(...)`, so the
+`<script>` order in `Marrow.html` *is* the rule table's order. Then `MarrowDxEngine.js` scores and
+ranks, and `MarrowDxPanel.js` renders.
+
+| file | family |
+|---|---|
+| `MarrowDxMds.js` | myelodysplastic neoplasms (and `dxMdsCaution`, worn by all of them) |
+| `MarrowDxMpn.js` | myeloproliferative neoplasms (and `dxMpn`, which CMML also reads) |
+| `MarrowDxMdsMpn.js` | the MDS/MPN overlap — CMML |
+| `MarrowDxAml.js` | acute myeloid leukaemia |
+| `MarrowDxPcn.js` | the plasma cell family: plasma cell neoplasm, MGUS, no evidence of a PCN. **Marrow-side criteria only, written without a pasted chapter** — the comments say what serum studies must still settle, and the rules should be read against the MGUS/myeloma chapters when they are pasted |
+| `MarrowDxCh.js` | the boundaries: CHIP, CCUS, ICUS, no neoplasm |
+| `MarrowDxBmf.js` | bone marrow failure: aplastic anemia and the three single-lineage aplasias (pure red cell aplasia, acquired amegakaryocytic thrombocytopenia, agranulocytosis). **The one family with no classification behind it** — neither WHO-HAEM5 nor ICC classifies a non-neoplasm, so no criteria box exists to paste and the `docs/who/` remedy is permanently unavailable. Read instead against the full-text literature (BSH 2024 and DeZern 2021 for AA, the Cleveland Clinic PRCA series, Andrès 2019), which the four `bmf` reference topics cite. Loads after `MarrowDxCh` (it reads `dxExcludeDefinedNeoplasm` at load time) |
+| `MarrowDxLymphoid.js` | the lymphoid axis: no infiltrate / benign lymphoid aggregates / involvement by a lymphoid neoplasm / indeterminate. **Phase 1 of three, and it names no entity** — a marrow does not classify a lymphoid neoplasm and this app records no flow cytometry at all, so the rules answer involvement and pattern and hand classification off in the comment. **The only family declaring `axis: 'lymphoid'`**, which is why `dxAxis` exists |
+
+**`MarrowDxLikelihood.js` is the one file keyed by input rather than by
+entity.** It holds the per-input likelihood registry — each finding declared once, with a family
+default, per-entity overrides, an explicit `against` weight for the false case, and optional
+`ladder` groups so threshold rungs compete instead of stacking. It loads **after all eight family
+files and before the engine**: its audit checks every entity weight against the finished `dxRules`
+(a weight naming no rule is otherwise a typo that never fires and never complains), and the engine
+calls into it from `dxEvaluate`.
+
+**The WHO/ICC source text lives in `docs/who/*.md`, verbatim.** Fifteen WHO chapters and tables —
+the whole MDS family, clonal haematopoiesis with Table 2.02, MDS/MPN with CMML, four MPN entities
+(CML, PV, ET, PMF — the last carrying both the prefibrotic and the fibrotic criteria box), and
+Table 2.03, the myelofibrosis grading system — plus the full ICC paper. Never edit, reflow or
+summarise them; correct the code against them. The MDS-family ten were recovered from session
+transcripts after being lost to a context clear, which is the reason they are in the repo at all.
+
+**Every pasted source has corrected the text written from memory before it, almost always in the
+*shape* of a rule (an accepted path, a disjunction ending in a negative, an open list closed) rather
+than in a threshold. Read the accepted paths before the numbers.** Every myeloid entity the
+Diagnosis tab ranks now has its pasted chapter in `docs/who/`; the plasma cell family is the
+exception. The paste-by-paste log of what each source corrected, the ICC paper included, is in
+[docs/diagnosis.md](docs/diagnosis.md) under "Source paste history".
+
+**The CCUS chapter also defines ICUS** — one sentence, and it spells it "idiopathic cytopenia of
+**unknown** significance" where the literature, this app's `icus` rule name and the initialism as
+everyone says it use "undetermined". The rule's `who` string is report-facing and still says
+"undetermined"; changing it has not been done and is the user's call.
+
+Each family file holds **its own helpers above its own rules**, which is the property that makes the
+split worth having. Four ordering constraints, all stated in `Marrow.html`: kernel first;
+`MarrowDxMpn` before `MarrowDxMdsMpn` (the CMML rule reads `dxMpn` at load time, so the wrong order
+is a `ReferenceError`, not a subtle bug); `MarrowDxCh` before `MarrowDxBmf` for the same kind of
+reason (the aplastic anemia rule reads `dxExcludeDefinedNeoplasm`); engine, then **`MarrowDxSteps`**
+(the Differential view — it reads the engine's evaluated result and `dxRankScore`, and the panel
+calls into it), then panel, after all eight families.
+
+**The lymphoid rules are the one family that is not a myeloid question, and `dxAxis` is what says
+so.** A marrow can be a myelodysplastic neoplasm *and* carry a lymphoid infiltrate, so those
+candidates are not alternatives and must not be ranked against each other. The axis defaults to
+`'myeloid'` and changes exactly two behaviours: the residual-category demotion only fires on a
+better fit for the **same** question, and the Differential view takes its threshold per axis and
+renders one table each. See [docs/diagnosis-lymphoid.md](docs/diagnosis-lymphoid.md).
+
+**The Specimen tab's template selection is a prior on the ranking** (`dxWorkupBonus`,
+`MarrowDxEngine.js`): the workup's family gets `DX_WORKUP_POINTS` and — the one exception to
+"only case evidence lifts a candidate" — escapes `unassessed`, so choosing "Rule out plasma cell
+neoplasm" on an otherwise blank form makes the differential exactly that family's three
+candidates. Family-scoped on purpose: an MDS workup must not lift AML candidates across the
+exact boundary the workup was opened to judge. `lymphoma` is mapped but has no rules yet.
+The template type still emits no report text of its own.
+
 ## The Diagnosis tab (`MarrowDx*.js`) and the findings snapshot (`MarrowFindings.js`)
 
 > The tab is **thirteen files** split by disease family, not one. `MarrowDxKernel.js` is the one to read
 > first — it carries the file header, the point ladder and the three-valued contract, and declares
 > `dxRules` empty for the family files to push onto. Everything this document says about `dxRules`,
 > gates, points and buckets is unchanged by that split; only where you open it changed. The table in
-> the root `CLAUDE.md` maps family to file.
+> "File layout and load order" above maps family to file.
 
 > **`MarrowDxBmf.js` is the one family this document's premises do not fully cover** — see
 > [diagnosis-bmf.md](diagnosis-bmf.md). Aplastic anemia and the three single-lineage aplasias are
