@@ -31,15 +31,19 @@ required the form to be complete. An unanswered `requires` lands a rule in `pend
 and `DX_TIER` ranks those **level with `supported`** — candidates rank on evidence, with completeness
 worth `DX_CONFIRMED_BONUS`, one point. Verified against the running engine: a CML-shaped marrow with
 no genetics at all anywhere (WBC 62, 7% basophils, eosinophilia, circulating immature granulocytes,
-increased megakaryocytes) ranks **CML first at 11 points**, bucket `pending`, and writes *"If cytogenetic and molecular studies show the BCR::ABL1 fusion, the
+increased megakaryocytes) ranks **CML first by a wide margin**, bucket `pending`, and writes *"If cytogenetic and molecular studies show the BCR::ABL1 fusion, the
 findings would be consistent with chronic myeloid leukemia, BCR::ABL1-positive. Cytogenetic and
 molecular studies are pending; an addendum will follow."* The conditional register is the whole point: the comment cannot assert what the
 ranking has not proven, and it does not have to in order to be the right comment.
 
 **What is genuinely lost is narrower**: a finding nobody can enter cannot score. The +8 for a
-demonstrated BCR::ABL1, PV's erythropoietin and its sex-specific thresholds, PMF's minor criteria and
-every point coming off a named karyotype abnormality are unavailable, so those entities compete on
-morphology alone. The readers, `ancAbnVocabulary` and `ancAbnOrder` all stay — restoring any block is
+demonstrated BCR::ABL1, PV's erythropoietin and PMF's LDH and spleen are unavailable, so those entities
+compete on the rest. (Sex comes from the CBC paste, and the abnormality list is back.)
+
+**The karyotype stands in for BCR::ABL1, in one direction only** (`dxPhiladelphia`). The abnormality list has
+no t(9;22), so the pasted karyotype is searched for one, and for *BCR*, *ABL1* or "Philadelphia". Text with
+none of them costs CML 5 points; a resulted study with no text costs 2. A match leaves the question open:
+nothing on the form can record a proven fusion. The readers, `ancAbnVocabulary` and `ancAbnOrder` all stay — restoring any block is
 a row in `renderAncillaryPanel()` and nothing else. (The vocabulary could not leave in any case:
 `MarrowDxAml.js` reads it at load time to build its rules.)
 

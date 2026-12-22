@@ -154,6 +154,51 @@ function dxBmfCytopenias(f, n) {
     return null;
 }
 
+/* HOW FAR THE ERYTHROID LINE IS GONE, AS ONE ANSWER, so that one observation pays once:
+     3  nearly absent, with everything else as it should be. That is the definition: "the
+        absence or near absence of erythroblasts from an otherwise normal marrow", under 1%
+        or a few early forms "not exceeding 5%" (Means 2016). So it carries the pathognomonic
+        weight and the entity's rarity stops counting against it.
+     2  markedly reduced without meeting all of that: 5% or more, or with another line reduced,
+        a leukocytosis or erythroid dysplasia beside it
+     1  a share under 5% in a marrow crowded by other cells
+
+   THE STEP FROM 3 TO 2 WAS AT 1%, and this rule led only below it. A marrow of 3% erythroid
+   cells tied with "no morphologic evidence of a myeloid neoplasm" and came third, on the
+   picture the gate had been widened to admit (the author's report). */
+
+/* A LINE NOBODY DESCRIBED IS ANSWERED BY ITS BLOOD COUNT. Neutrophils and platelets are
+   short-lived, so an intact count has a working line behind it. Without this an anemic marrow
+   with no erythroblasts, normal platelets and the megakaryocyte number left blank ranked pure
+   red cell aplasia third. */
+function dxLineReduced(recorded, cytopenia) { return recorded === null ? cytopenia : recorded; }
+
+function dxErythroidLoss(f) {
+    const e = f.lineages.erythroid;
+    const under1 = e.pct !== null && e.absent;
+    if (e.markedlyReduced !== true) return e.markedlyReduced === false ? 0 : null;
+    if (e.nearAbsent !== true) return 1;
+    const othersReduced = dxAnyOf([
+        dxLineReduced(f.lineages.granulocytic.reduced, f.cytopenia.neutropenia),
+        dxLineReduced(f.lineages.megakaryocytic.decreased, f.cytopenia.thrombocytopenia)]);
+    if (othersReduced !== false || f.dysplasia.erythroid.atLeast10 === true) return 2;
+    return under1 || ((e.pct === null || e.pct < 5) && f.counts.leukocytosis !== true) ? 3 : 2;
+}
+
+/* ABOVE THE PUBLISHED RANGE FOR THE AGE, where there is a number to say so. The chip is "100
+   minus age" unless someone changed it, and calls 60% markedly hypercellular at 75. */
+function dxAboveUsualRange(f) {
+    const ends = f.cellularity.ends, band = f.cellularity.expectedBand;
+    return ends === null || band === null ? true : ends[0] > band[1];
+}
+
+/* The same for the megakaryocytic rule, whose exclusion has already asked for both counts. */
+function dxOnlyMegakaryocytesReduced(f) {
+    return dxAllOf([f.lineages.megakaryocytic.onCore, dxNot(dxAnyOf([
+        dxLineReduced(f.lineages.erythroid.reduced, f.cytopenia.anemia),
+        dxLineReduced(f.lineages.granulocytic.reduced, f.cytopenia.neutropenia)]))]);
+}
+
 /* THE CRITERION THAT SEPARATES THIS FAMILY FROM HYPOPLASTIC MDS, and it names
    two lineages rather than three for the reason the file header gives: the hMDS
    box excludes erythroid dysplasia from carrying that diagnosis precisely
@@ -274,15 +319,16 @@ function dxAaDiagnosticCounts(f) {
    registry uses it for a different question (does the marrow explain the
    cytopenia) where the residual-cell route does not apply. */
 function dxBmfSeverityCellularity(f) {
-    const pct = f.cellularity.pct;
-    if (pct !== null) return pct < 25 ? true : (pct <= 50 ? null : false);
+    const ends = f.cellularity.ends;
+    if (ends !== null) return ends[1] < 25 ? true : (ends[0] > 50 ? false : null);
     return dxMarkedlyHypocellular(f);
 }
 
 function dxMarkedlyHypocellular(f) {
-    return f.cellularity.pct !== null ? f.cellularity.pct < 25
-        : (f.cellularity.quality === 'hypocellular' && f.cellularity.severity === 'markedly'
-            ? true : null);
+    const entered = dxCellBelow(f, 25);
+    if (entered !== null) return entered;
+    return f.cellularity.quality === 'hypocellular' && f.cellularity.severity === 'markedly'
+        ? true : null;
 }
 
 function dxBmfSeverity(f) {
@@ -313,7 +359,7 @@ function dxBmfSeverity(f) {
         reticWouldDecide: twoOfThree === null && yes >= 1,
         /* The counts reach severe and only the 25-50% cellularity route is
            open — the residual hematopoietic fraction decides it. */
-        residualWouldDecide: twoOfThree === true && hypo === null && f.cellularity.pct !== null
+        residualWouldDecide: twoOfThree === true && hypo === null && f.cellularity.ends !== null
     };
 }
 
@@ -342,12 +388,14 @@ function dxBmfNegativeText(f, names) {
 
     const clauses = [];
     if (preserved.length) {
-        clauses.push(`${addCommas(preserved)} ${preserved.length > 1 ? 'are' : 'is'} preserved`);
+        // "Granulocytic maturation" is the one singular noun of the three.
+        const one = preserved.length === 1 && preserved[0] === DX_BMF_LINEAGE_NOUN.granulocytic;
+        clauses.push(`${addCommas(preserved)} ${one ? 'is' : 'are'} preserved`);
     }
     if (dxAnyOf([f.dysplasia.myeloid.atLeast10, f.dysplasia.megakaryocytic.atLeast10]) === false) {
         clauses.push('there is no granulocytic or megakaryocytic dysplasia');
     }
-    if (dxBelow(f.blasts.marrow, 5) === true) clauses.push('blasts are not increased');
+    if (dxGate.lowBlastsBoth[1](f) === true) clauses.push('blasts are not increased');
     if (dxBandAtLeast(f.fibrosis.grade, 2) === false) clauses.push('reticulin is not increased');
 
     if (!clauses.length) return '';
@@ -359,7 +407,7 @@ function dxBmfNegativeText(f, names) {
    be drawn once the two findings it rests on have actually been made. */
 function dxBmfNoNeoplasmText(f) {
     const bland = dxAnyOf([f.dysplasia.myeloid.atLeast10,
-        f.dysplasia.megakaryocytic.atLeast10]) === false && dxBelow(f.blasts.marrow, 5) === true;
+        f.dysplasia.megakaryocytic.atLeast10]) === false && dxGate.lowBlastsBoth[1](f) === true;
     return bland ? 'There is no morphologic evidence of a myeloid neoplasm.' : '';
 }
 
@@ -382,28 +430,29 @@ dxRules.push(
         family: 'bmf',
         who: 'Aplastic anemia',
         icc: null,
-        /* ON THE TABLE'S ONE DENOMINATOR — this entity's share of the marrows
-           that reach this differential, never its population incidence. That
-           incidence is 2-3 per million per year, which on the population scale
-           is the bottom of the band; but the marrows this rule competes for are
-           the hypocellular pancytopenic ones, where it is one of only three or
-           four answers available. −1 is the compromise the band's own
-           instruction produces: place the FAMILY first (uncommon), then rank
-           within it (this is much the commonest member of it). */
-        prior: -1,
-        priorReason: 'uncommon overall, and much the commonest of the marrow failure states',
+        /* 2-3 PER MILLION PER YEAR against MDS's 42, so about a sixteenth as common
+           and -5 on DX_PRIOR_BAND. It was -1, on the argument that among the
+           hypocellular pancytopenic marrows this rule competes for it is one of only
+           three or four answers. That is true and it is not the prior's to say: the
+           hypocellularity and the counts say it, below, and saying it twice let two
+           mild cytopenias in a slightly hypocellular marrow be aplastic anemia. */
+        prior: -5,
+        priorReason: 'aplastic anemia incidence is 2-3 per million person-years',
         requires: [
             /* ALWAYS ANSWERED, which is what qualifies it as a gate: a core is
                reported with a cellularity or it is not reported. The chip
                answers it where no percentage was typed — see
-               cellularity.hypoForAge in MarrowFindings.js. */
-            ['a hypocellular marrow for age', function (f) { return f.cellularity.hypoForAge; }],
+               cellularity.hypoForAge in MarrowFindings.js. Below 25% is the severity
+               criteria's own cutoff and meets it at any age. */
+            ['a hypocellular marrow for age', function (f) {
+                return dxMarkedlyHypocellular(f) === true ? true : dxHypocellular(f);
+            }],
             /* TWO, NOT THREE. Pancytopenia is the classic presentation and is
                scored below, but the diagnosis does not require the third
                lineage to have fallen yet, and a two-lineage case is exactly the
                one a reader needs the candidate named on. */
             ['at least two cytopenias', function (f) { return dxBmfCytopenias(f, 2); }],
-            dxGate.lowBlasts
+            dxGate.lowBlastsBoth
         ],
         excludes: [
             /* MEGAKARYOCYTIC DYSPLASIA ONLY, and it was granulocytic or
@@ -451,10 +500,16 @@ dxRules.push(
         supports: [
             /* Camitta's cellularity limb, which is a tighter number than the
                gate's "hypocellular for age" and is therefore worth a point of
-               its own. The ABSOLUTE field only (cellularity.pct), for the reason
-               stated at it: the midpoint of a typed range is not a measurement. */
-            ['marrow cellularity below 25%', 2, function (f) {
-                return dxBelow(f.cellularity.pct, 25);
+               its own. */
+            ['marrow cellularity below 25%', 2, function (f) { return dxCellBelow(f, 25); }],
+            /* AND ITS UPPER END. The severity criteria stop at 25-50% with few residual
+               hematopoietic cells, so above 50% a marrow is outside every version of them,
+               while the gate's "hypocellular for age" still admits it in a young adult: at 30
+               years, aplastic anemia led marrows up to 60% cellular. */
+            ['marrow cellularity above 50%', -3, function (f) {
+                const ends = f.cellularity.ends;
+                return ends === null ? null
+                    : (ends[0] > 50 ? true : (ends[1] <= 50 ? false : null));
             }],
             /* CAMITTA'S COUNT LIMBS AS EVIDENCE, not only as a grade. A neutrophil
                count below 0.5 or platelets below 20 is what severe aplastic anemia
@@ -479,7 +534,11 @@ dxRules.push(
             ['megakaryocytes markedly reduced', 3, function (f) {
                 return f.lineages.megakaryocytic.markedlyDecreased;
             }],
-            ['erythroid and granulocytic precursors both reduced', 2, function (f) {
+            /* +3, a major finding of the entity and not a supportive one: it is what an empty
+               marrow looks like on a smear, and until there is a core it is the only sign of
+               it. At +2 a severe pancytopenia in a young adult with two thirds lymphocytes on
+               the aspirate tied with "no neoplasm". */
+            ['erythroid and granulocytic precursors both reduced', 3, function (f) {
                 return dxAllOf([f.lineages.erythroid.reduced, f.lineages.granulocytic.reduced]);
             }],
             /* "Patients [with hMDS] are usually younger than those with other MDS
@@ -578,9 +637,13 @@ dxRules.push(
 
             if (ctx.mode === 'addendum') {
                 parts.push(DX_ADDENDUM_LEAD);
-            } else {
+            } else if (f.cellularity.hypoForAge === true || f.cellularity.ends === null) {
                 parts.push('The marrow is hypocellular for age' +
                     (f.cellularity.pct !== null ? ` (${dxPct(f.cellularity.pct)}%)` : '') + '.');
+            } else {
+                /* Through on a cutoff, with the core description calling it normal for age. */
+                const ends = f.cellularity.ends;
+                parts.push(`The marrow is ${ends[0] === ends[1] ? ends[0] : ends.join('-')}% cellular.`);
             }
 
             if (cytopenias) {
@@ -678,8 +741,9 @@ dxRules.push(
         family: 'bmf',
         who: 'Pure red cell aplasia',
         icc: null,
-        prior: -2,
-        priorReason: 'rare, and reached only by a marrow whose erythroid line is absent with the other two intact',
+        // 1.06 per million person-years (Nakazawa, Blood Adv 2022;6:6282).
+        prior: -6,
+        priorReason: 'pure red cell aplasia incidence is about 1 per million person-years',
         requires: [
             /* ALWAYS ANSWERED (a CBC), and the subject of the entity. */
             ['anemia', function (f) { return f.cytopenia.anemia; }],
@@ -689,13 +753,13 @@ dxRules.push(
                few proerythroblasts and/or basophilic erythroblasts … not
                exceeding 5%") - was EXCLUDED, on the finding that should have made
                it likelier (the author's report). `markedlyReduced` is below 5%,
-               or 5-10% with an M:E of 10:1 or more, or the markedly-decreased
-               chip - see findingLineages. Still a gate: an erythroid line that is
-               merely reduced is not this diagnosis. */
+               or under half the row's floor with an M:E of 10:1 or more, or the
+               markedly-decreased chip - see findingLineages. Still a gate: an
+               erythroid line that is merely reduced is not this diagnosis. */
             ['erythroid precursors absent or markedly reduced', function (f) {
                 return f.lineages.erythroid.markedlyReduced;
             }],
-            dxGate.lowBlasts
+            dxGate.lowBlastsBoth
         ],
         excludes: [
             dxBmfExcludeDysplasia,
@@ -759,23 +823,18 @@ dxRules.push(
                the count where there is one and the chip where there is not, which
                is what the clause was trying to say all along. The ratio is still
                printed in the comment, where it informs without scoring. */
-            /* +5 AND +4, priced as a finding rare across the whole field: an
-               erythroid line this depleted beside intact granulocytic and
-               megakaryocytic lines is almost nothing else (aplastic anemia takes
-               the other lines with it, and the expects above say so). At +4 for
-               aplasia alone the rule TIED an MDS-LB scored on nothing but anemia
-               and its prior, whenever the erythroid dysplasia row was blank -
-               which it unavoidably is when there are no erythroblasts to assess. */
-            ['erythroid aplasia (precursors below 1%)', 5, function (f) {
-                return f.lineages.erythroid.absent;
+            /* Three rungs of one observation; see dxErythroidLoss. */
+            ['erythroid precursors absent or markedly reduced, with the other lines preserved', 8, function (f) {
+                const loss = dxErythroidLoss(f);
+                return loss === null ? null : loss === 3;
             }],
-            /* The near-absent rung, and exclusive of the one above so a single
-               observation is never paid twice: a few erythroblasts, or a high M:E,
-               is the commoner picture of the same entity and nearly as specific
-               against the field. */
-            ['erythroid precursors markedly reduced (few erythroblasts, high M:E ratio)', 4, function (f) {
-                if (f.lineages.erythroid.absent === true) return false;
-                return f.lineages.erythroid.markedlyReduced;
+            ['erythroid precursors markedly reduced', 7, function (f) {
+                const loss = dxErythroidLoss(f);
+                return loss === null ? null : loss === 2;
+            }],
+            ['erythroid precursors below 5%, in a marrow crowded by other cells', 4, function (f) {
+                const loss = dxErythroidLoss(f);
+                return loss === null ? null : loss === 1;
             }],
             ['a normocellular marrow', 1, function (f) {
                 return f.cellularity.quality === 'normocellular' ? true : null;
@@ -794,15 +853,23 @@ dxRules.push(
                normal cellularity and normal myeloid and megakaryocytic maturation.
                The erythroid paucity makes rings hard to find, so any recorded
                ring sideroblasts count; a hypercellular marrow argues less than a
-               MARKED one, which the chip's severity says. */
-            ['ring sideroblasts, which favor MDS', -2, function (f) {
-                if (f.ringSideroblasts.state === 'present') return true;
+               MARKED one, which the chip's severity says. A leukocytosis is the same
+               objection from the blood: the marrow is not otherwise normal, and
+               granulocytes raise the M:E ratio by themselves.
+
+               Erythroid dysplasia is in the same clause because rings are a form of it, and
+               is a clause at all because the exclusion above reads the other two lines. */
+            ['ring sideroblasts or erythroid dysplasia, which favor MDS', -2, function (f) {
+                if (f.ringSideroblasts.state === 'present' || f.dysplasia.erythroid.atLeast10 === true) return true;
                 if (dxAtLeast(f.ringSideroblasts.pct, 5) === true) return true;
                 return f.ringSideroblasts.state === 'absent' ? false : null;
             }],
             ['marked hypercellularity, which favors MDS', -2, function (f) {
                 return dxAllOf([f.cellularity.hyperForAge, f.cellularity.severity === 'markedly' ? true
-                    : (f.cellularity.severity ? false : null)]);
+                    : (f.cellularity.severity ? false : null), dxAboveUsualRange(f)]);
+            }],
+            ['leukocytosis, which raises the M:E ratio by itself', -2, function (f) {
+                return f.counts.leukocytosis;
             }]
         ],
         comment: function (f, ctx) {
@@ -875,14 +942,14 @@ dxRules.push(
         family: 'bmf',
         who: 'Acquired amegakaryocytic thrombocytopenia',
         icc: null,
-        prior: -3,
-        priorReason: 'vanishingly rare, and the least often reached member of this family',
+        prior: -8,
+        priorReason: 'vanishingly rare, known from case reports and small series',
         requires: [
             ['thrombocytopenia', function (f) { return f.cytopenia.thrombocytopenia; }],
             ['megakaryocytes absent or markedly reduced', function (f) {
                 return f.lineages.megakaryocytic.absent;
             }],
-            dxGate.lowBlasts
+            dxGate.lowBlastsBoth
         ],
         excludes: [
             ['another cytopenia is present, so the failure is not confined to the ' +
@@ -906,12 +973,18 @@ dxRules.push(
                whose cytopenia the morphology plainly explains. The kernel's
                rule says why: a gate decides eligibility and a weight decides
                rank among the eligible, and ICUS — the candidate this loses to
-               — is not gated on megakaryocytes at all. +4 is the tier for a
-               defining criterion another entity can also show, which is
-               exactly right here: aplastic anemia shows it too, and is kept
-               out by the cytopenia count rather than by this. */
-            ['megakaryocytes markedly reduced', 4, function (f) {
-                return f.lineages.megakaryocytic.absent;
+               — is not gated on megakaryocytes at all.
+
+               TWO RUNGS, as pure red cell aplasia's. An isolated thrombocytopenia whose
+               megakaryocytes are gone from the CORE beside two preserved lines is this
+               entity by its definition, and at +4 against a prior of -8 the rule could
+               not lead the one marrow it exists for. An aspirate that shows few is weaker
+               evidence, since a dilute one always does. */
+            ['megakaryocytes markedly reduced on the core with the other lines preserved', 8, function (f) {
+                return dxAllOf([f.lineages.megakaryocytic.absent, dxOnlyMegakaryocytesReduced(f)]);
+            }],
+            ['megakaryocytes markedly reduced', 6, function (f) {
+                return dxAllOf([f.lineages.megakaryocytic.absent, dxOnlyMegakaryocytesReduced(f) !== true]);
             }],
             ['a normocellular marrow', 1, function (f) {
                 return f.cellularity.quality === 'normocellular' ? true : null;
@@ -958,8 +1031,12 @@ dxRules.push(
         family: 'bmf',
         who: 'Agranulocytosis',
         icc: null,
-        prior: -2,
-        priorReason: 'uncommon, and usually drug-induced rather than primary',
+        /* 3.46 per million person-years (Ibanez, Arch Intern Med 2005;165:869), which
+           is about a twelfth of MDS; one point further back because the offending drug
+           is usually found, and stopped, without a marrow. */
+        prior: -5,
+        priorReason: 'agranulocytosis incidence is about 3.5 per million person-years, and many ' +
+            'cases never need a marrow',
         requires: [
             ['neutropenia', function (f) { return f.cytopenia.neutropenia; }],
             /* THE MARROW HALF, AS TWO ROUTES. The classical description is
@@ -975,7 +1052,7 @@ dxRules.push(
                     f.lineages.granulocytic.markedlyDecreased,
                     f.lineages.granulocytic.maturationArrest]);
             }],
-            dxGate.lowBlasts
+            dxGate.lowBlastsBoth
         ],
         excludes: [
             ['another cytopenia is present, so the failure is not confined to the ' +
@@ -998,8 +1075,13 @@ dxRules.push(
                "severe neutropenia, or agranulocytosis (< 0.5 ×10⁹ neutrophils/L)".
                Andrès 2019 writes ≤ 0.5, and this was briefly ≤ on that reading;
                the template is US-based (CLAUDE.md), so Curtis decides the one
-               count on which they differ. */
-            ['neutrophils <0.5 ×10⁹/L', 3, -3, function (f) {
+               count on which they differ.
+
+               +5, WAS +3. The same paper puts drugs behind two thirds to three quarters of
+               the cases below this count, so among isolated severe neutropenias this is
+               the likeliest answer and not a rare one, and at +3 idiopathic cytopenia led
+               an arrested marrow with a neutrophil count of 0.1. */
+            ['neutrophils <0.5 ×10⁹/L', 5, -4, function (f) {
                 return dxBelow(f.counts.anc, 0.5);
             }]
         ],
@@ -1067,8 +1149,7 @@ dxRules.push(
             if (f.lineages.granulocytic.maturationArrest === true) {
                 notes.push('With maturation arrest, neutrophil recovery usually follows within 2-7 ' +
                     'days of stopping the drug.');
-            } else if (dxAnyOf([f.lineages.granulocytic.absent,
-                f.lineages.granulocytic.markedlyDecreased]) === true) {
+            } else if (f.lineages.granulocytic.absent === true) {
                 notes.push('With absent granulocytic precursors, recovery is unlikely before 14 days.');
             }
             /* Curtis 2017, Table 1, for the causes a marrow reader can still

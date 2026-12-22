@@ -16,9 +16,10 @@
    selections should increase the likelihood of a particular comment … even if
    that is the only thing selected, those options should go to the top"):
 
-     1. Its points outweigh any prevalence prior (DX_PRIOR_BAND tops at 2), so
-        the named family sorts above everything not otherwise evidenced. It was
-        +1, "break a tie and nothing more"; the instruction supersedes that.
+     1. Its points carry the commonest member of the named family past the
+        reactive marrow (+2, the top of DX_PRIOR_BAND), so that family leads until
+        the case says otherwise. MDS-LB, PV, ET and CML start at -2, so that takes
+        5; it was 3 while the band was narrower, for the same reason.
      2. It LIFTS its family out of `unassessed` (see the bucket test), so on an
         otherwise blank form the named family's candidates are the differential
         — they are the answer to the question that was asked, not the rule
@@ -32,9 +33,14 @@
    reaches `aml` only, never the myelodysplastic candidates — the MDS/AML
    boundary is the exact comparison that workup is opened to make.
 
-   `lymphoma` names a family with no rules yet; the entry is here so the first
-   lymphoma rule inherits the wiring instead of rediscovering it. */
-const DX_WORKUP_POINTS = 3;
+   THE OVERLAP FAMILY TAKES A SMALLER SHARE OF BOTH. CMML and MDS/MPN-SF3B1-T are
+   sent as either question - a cytopenia with dysplasia, or a high count - and
+   neither workup names them. Left at nothing, asking about MDS made CMML 32 times
+   less likely than MDS on a marrow with a monocytosis, which is not what the
+   request says. It adds points and does not lift the family out of `unassessed`:
+   a blank form lists only what was asked about. */
+const DX_WORKUP_POINTS = 5;
+const DX_WORKUP_OVERLAP_POINTS = 3;
 
 const dxWorkupBonus = {
     ruleOutPlasmaCell: ['plasma cell workup requested', DX_WORKUP_POINTS, 'pcn'],
@@ -94,11 +100,12 @@ function dxEvaluate(rule, f) {
 
     (rule.requires || []).forEach(function (clause) {
         const value = clause[1](f);
-        if (value === true) met.push(clause[0]);
-        else if (value === false) failed.push(clause[0]);
+        const label = dxTextFor(clause[0], f);
+        if (value === true) met.push(label);
+        else if (value === false) failed.push(label);
         else {
-            unknown.push(clause[0]);
-            outstanding.push({ label: clause[0], kind: 'requires' });
+            unknown.push(label);
+            outstanding.push({ label: label, kind: 'requires' });
         }
     });
 
@@ -130,15 +137,18 @@ function dxEvaluate(rule, f) {
        would become unreachable; and dxNeedsGenetics() matches label TEXT to
        decide "awaiting studies" versus "not yet done", so soft labels would flip
        cases into pending wording over criteria no study answers. */
+    /* A criterion a gate is already holding open is listed under the gate (dxSoftGate). */
     (rule.expects || []).forEach(function (clause) {
         const value = clause[3](f);
+        if (value === DX_MOOT) return;
         if (value === true) {
-            expected.push(clause[0]);
+            if (met.indexOf(clause[0]) === -1) expected.push(clause[0]);
             if (clause[1]) evidence.push(dxPoint(clause[0], clause[1]));
         } else if (value === false) {
             lacking.push(clause[0]);
-            if (clause[2]) evidence.push(dxPoint(clause[0] + ' (not met)', clause[2]));
-        } else {
+            const against = typeof clause[2] === 'function' ? clause[2](f) : clause[2];
+            if (against) evidence.push(dxPoint(clause[0] + ' (not met)', against));
+        } else if (unknown.indexOf(clause[0]) === -1) {
             quiet.push(clause[0]);
             outstanding.push({ label: clause[0], kind: 'expects' });
         }
@@ -160,13 +170,21 @@ function dxEvaluate(rule, f) {
         var suppressed = merged.suppressed;
     }
 
-    const prior = dxPriorFor(rule, f);
+    /* A PATHOGNOMONIC FINDING SETTLES THE PRIOR. A demonstrated DEK::NUP214 is that
+       leukemia however rare it is; charging it -7 for its rarity would let an
+       ordinary candidate that nothing here excludes tie with it. */
+    const settled = evidence.some(function (e) {
+        return e.kind === 'case' && e.points >= DX_PATHOGNOMONIC;
+    });
+    const prior = settled ? 0 : dxPriorFor(rule, f);
     if (prior) evidence.push(dxPoint(dxPriorText(rule), prior, 'prior', '__prior'));
 
     const workup = dxWorkupBonus[f.templateType];
     const workupMatched = !!(workup && rule.family === workup[2]);
     if (workupMatched) {
         evidence.push(dxPoint(workup[0], workup[1], 'context', '__workup'));
+    } else if (workup && rule.family === 'overlap' && (workup[2] === 'mds' || workup[2] === 'mpn')) {
+        evidence.push(dxPoint(workup[0], DX_WORKUP_OVERLAP_POINTS, 'context', '__workup'));
     }
 
     const score = evidence.reduce(function (n, e) { return n + e.points; }, 0);
@@ -207,7 +225,12 @@ function dxEvaluate(rule, f) {
        positive case evidence, by its own workup, or by having EVERY gate met — the
        last is what keeps "no morphologic evidence of a myeloid neoplasm", whose
        gates are its whole content, on screen. */
-    else if (!forCase && !workupMatched &&
+    /* A BASELINE RULE IS LIFTED BY THE CASE EXISTING. `noNeoplasm` is the reference
+       every prior is measured against, so it has to be in the comparison from the
+       first value entered: without it a normal CBC suggested nothing at all, and an
+       abnormal one was ranked against everything except the commonest answer. The
+       rule says when (dxCaseEntered), and a blank form is still blank. */
+    else if (!forCase && !workupMatched && !(rule.baseline && rule.baseline(f)) &&
         !(met.length && met.length === (rule.requires || []).length)) bucket = 'unassessed';
     else if (unknown.length) bucket = f.genetics.pending && dxNeedsGenetics(unknown) ? 'pending' : 'incomplete';
     else if (lacking.length) bucket = 'contested';
@@ -423,6 +446,13 @@ function dxResidualCategory(results) {
     });
 }
 
+/* How likely the entity was before the case was read: its prior, and the workup requested. */
+function dxBaseRate(result) {
+    return result.evidence.reduce(function (n, e) {
+        return e.kind === 'context' ? n + e.points : n;
+    }, result.prior);
+}
+
 function dxRank(f) {
     const results = dxRules.map(function (rule) { return dxEvaluate(rule, f); });
     dxUnresolvedPair(results);
@@ -437,8 +467,12 @@ function dxRank(f) {
            myeloid neoplasm" resolved to CCUS on an unsequenced marrow, and a tie
            between prefibrotic PMF and a reactive marrow resolved to PMF. A tie
            says the case does not separate them; the base rate is then the honest
-           tiebreak, and it is already declared on every rule. */
-        const p = b.prior - a.prior;
+           tiebreak, and it is already declared on every rule.
+
+           WITH THE WORKUP IN IT, so that a tie goes to the family that was asked
+           about: an MPN workup on an anemia alone was led by "no neoplasm" with
+           myelofibrosis level behind it. */
+        const p = dxBaseRate(b) - dxBaseRate(a);
         if (p) return p;
         return dxRules.indexOf(a.rule) - dxRules.indexOf(b.rule);
     });
@@ -475,32 +509,53 @@ function dxBlastBasis(f) {
     return cd34 ? ' by CD34 immunohistochemistry' : '';
 }
 
-/* "Blasts comprise 60% of marrow cells", or "…are not increased (2%)" below 5%. */
+/* "Blasts comprise 60% of marrow cells", or "…are not increased (2%)" below 5%. Where the
+   marrow was not counted, what was said of it and what the blood count found. */
 function dxBlastSentence(f) {
-    if (f.blasts.marrow === null) return '';
+    if (f.blasts.marrow === null) {
+        const raised = dxMarrowBlastAtLeast(f, 5);
+        return [raised === null ? '' : `Blasts are ${raised ? '' : 'not '}increased.`,
+            f.blasts.blood > 0 ? `Blasts comprise ${dxPct(f.blasts.blood)}% of blood leukocytes.` : '']
+            .filter(Boolean).join(' ');
+    }
     const pct = `${dxPct(f.blasts.marrow)}%`;
     return dxBelow(f.blasts.marrow, 5) === true
         ? `Blasts are not increased (${pct}${dxBlastBasis(f)}).`
         : `Blasts comprise ${pct} of marrow cells${dxBlastBasis(f)}.`;
 }
 
+/* The dysplastic lineages, for a comment to name. An erythroid line that is dysplastic by
+   its ring sideroblasts alone is described by them and not listed: the aspirate section may
+   be calling the same precursors unremarkable. */
+function dxDysplasticLines(f) {
+    const byRings = f.dysplasia.erythroid.basis === 'ring sideroblasts';
+    const named = [];
+    if (f.dysplasia.count !== null && f.dysplasia.count > 0) {
+        if (f.dysplasia.erythroid.atLeast10 && !byRings) named.push('erythroid');
+        if (f.dysplasia.myeloid.atLeast10) named.push('granulocytic');
+        if (f.dysplasia.megakaryocytic.atLeast10) named.push('megakaryocytic');
+    }
+    return {
+        named: named,
+        rings: byRings
+            ? `Ring sideroblasts are ${dxPct(f.ringSideroblasts.pct)}% of erythroid precursors.` : ''
+    };
+}
+
 /* One sentence: the dysplastic lineages and the blast count. The findings are
    already described in the microscopic; the comment names only the two things
    the classification turns on. */
 function dxMorphologySentence(f) {
-    const named = [];
-    if (f.dysplasia.count !== null && f.dysplasia.count > 0) {
-        if (f.dysplasia.erythroid.atLeast10) named.push('erythroid');
-        if (f.dysplasia.myeloid.atLeast10) named.push('granulocytic');
-        if (f.dysplasia.megakaryocytic.atLeast10) named.push('megakaryocytic');
-    }
+    const lines = dxDysplasticLines(f);
+    const named = lines.named;
+    const rings = lines.rings;
     const dysplasia = named.length === 3 ? 'Trilineage dysplasia'
         : (named.length ? dxCap(addCommas(named)) + ' dysplasia' : '');
-    if (dysplasia && f.blasts.marrow !== null) {
-        return `${dysplasia} is present, with ${dxPct(f.blasts.marrow)}% blasts${dxBlastBasis(f)}.`;
-    }
-    if (dysplasia) return `${dysplasia} is present.`;
-    return dxBlastSentence(f);
+    const main = !dysplasia ? dxBlastSentence(f)
+        : (f.blasts.marrow !== null
+            ? `${dysplasia} is present, with ${dxPct(f.blasts.marrow)}% blasts${dxBlastBasis(f)}.`
+            : [`${dysplasia} is present.`, dxBlastSentence(f)].filter(Boolean).join(' '));
+    return [rings, main].filter(Boolean).join(' ');
 }
 
 /* Names the myelodysplasia-related mutations when present, for the comment. Uses

@@ -1,5 +1,5 @@
 /* ============================================================================
-   MarrowDxKernel.js — the Diagnosis tab (#diagnosisPanel), file 1 of 9
+   MarrowDxKernel.js — the Diagnosis tab (#diagnosisPanel), file 1 of 13
 
    Reads marrowFindings() and suggests, ranked and with its reasoning shown, how
    the case would be classified and what the comment might say. Suggestions are
@@ -7,7 +7,7 @@
    behalf, and the comment box is editable free text the moment you accept one.
 
    ---------------------------------------------------------------------------
-   THIS WAS ONE FILE AND IS NOW NINE, and the reason is worth stating because it
+   THIS WAS ONE FILE AND IS NOW THIRTEEN, and the reason is worth stating because it
    is not a code-quality argument. At ~4000 lines of mostly clinical prose it had
    become unreadable in one sitting for a person and unloadable in one piece for
    a machine — an assistant asked to correct one threshold in one entity had to
@@ -19,10 +19,15 @@
                             thresholds, shared formatters, and `dxRules` empty
        MarrowDxMds.js       myelodysplastic neoplasms
        MarrowDxMpn.js       myeloproliferative neoplasms
-       MarrowDxMdsMpn.js    the MDS/MPN overlap (CMML)
+       MarrowDxMdsMpn.js    the MDS/MPN overlap (CMML, MDS/MPN-SF3B1-T)
        MarrowDxAml.js       acute myeloid leukemia
+       MarrowDxPcn.js       plasma cell neoplasm, MGUS, no plasma cell neoplasm
        MarrowDxCh.js        the boundaries: CHIP, CCUS, ICUS, no neoplasm
+       MarrowDxBmf.js       marrow failure: aplastic anemia, the single-lineage aplasias
+       MarrowDxLymphoid.js  the lymphoid axis
+       MarrowDxLikelihood.js  the weights keyed by input rather than by entity
        MarrowDxEngine.js    scoring, ranking, comment assembly
+       MarrowDxSteps.js     the Differential view
        MarrowDxPanel.js     render, views, the comment box
 
    Each family file holds ITS OWN HELPERS AND ITS OWN RULES TOGETHER, which is
@@ -41,15 +46,18 @@
    They are deliberately isolated in one table so they can be checked and
    corrected line by line. Until that has been done, treat the ranking as a prompt
    for thought and not as a reference. (The app is not for clinical use; this part
-   of it least of all.) The two halves are draft for DIFFERENT reasons, and the
-   difference matters when you come to check them:
+   of it least of all.)
 
-     THE MDS RULES were written from recollection of the classifications. SEVEN
-     sources have since been read — the MDS family's boxes are now done — and no
-     MPN or AML entity's box has been. Assume nothing in their thresholds, and
-     expect the same rate of correction when each is checked.
+     WHAT HAS BEEN READ. The rules were first written from recollection or from the
+     secondary literature. Every myeloid entity's has since been read against its own
+     WHO-HAEM5 chapter in docs/who/, with the ICC 2022 paper beside it. Three families have
+     no chapter behind them: the plasma cell rules are waiting for theirs, the lymphoid
+     rules name no entity (docs/diagnosis-lymphoid.md), and marrow failure can never have
+     one, because no classification covers a non-neoplasm
+     (docs/diagnosis-bmf.md). What each source corrected is logged in docs/diagnosis.md,
+     and the weights are argued at each clause and in MarrowDxLikelihood.js.
 
-     THE SINGLE MOST PRODUCTIVE CHECK, across all seven: read every criterion that
+     THE SINGLE MOST PRODUCTIVE CHECK, across all of them: read every criterion that
      joins two numbers and ask which conjunction it uses. "<5% in the marrow AND
      <2% in the blood" had lost its second half in four separate rules; ">=5% in
      the marrow AND/OR >=2% in the blood" had lost its first meaning in three,
@@ -58,8 +66,8 @@
      dxBetween is inclusive, the boxes are not, and a marrow of 9.5% fell through
      every subtype into no candidate at all.
 
-     The rate is holding, and it held in ONE DIRECTION for the first four:
-     every box read so far has made its rule STRICTER, never looser. MDS-5q's
+     The corrections ran in ONE DIRECTION for the first three boxes read:
+     each made its rule STRICTER, never looser. MDS-5q's
      corrected three of its five criteria; MDS-SF3B1's added two of six that were
      missing outright (erythroid dysplasia, and the blood blast ceiling — the SAME
      omission both entities had) plus the variant-allele-fraction floor; and
@@ -76,56 +84,6 @@
      therefore about direction of ERROR and not direction of strictness: a rule
      written from recollection states its own criteria too loosely and other
      entities' criteria too crudely. Defining rules leak in; residual rules leak out.
-
-     Read: WHO-HAEM5's "MDS with low blasts and 5q deletion", which is why mds5q
-     carries the note that it is the first rule written from its own criteria
-     box; "MDS with low blasts and SF3B1 mutation"; "Myelodysplastic neoplasm
-     with biallelic TP53 inactivation", which is the one whose chapter this app
-     can answer the least of — four of its facts have no finding behind them and
-     are stated in its caution instead of guessed at (docs/diagnosis.md);
-     "Myelodysplastic neoplasm with low blasts", the residual category, whose
-     corrections were mostly to what it defers to rather than to what it is; and
-     "Myelodysplastic neoplasm with increased blasts" and "Myelodysplastic
-     neoplasm, hypoplastic", read as a pair because they share a boundary — hMDS
-     excludes MDS-IB outright while MDS-IB is hypocellular in a minority, and the
-     two are kept apart by arithmetic alone (docs/diagnosis.md). And WHO-HAEM5's
-     "Myelodysplastic neoplasms: Introduction" — the framing chapter — everything from which is marked at the point of use:
-     the
-     unified cytopenia definitions (MDS_CYTOPENIA in MarrowFindings.js), the
-     10% dysplasia threshold, the 500-cell and 200-cell differentials, the
-     mild-anemia waiver, biallelic TP53 superseding MDS-5q and MDS-SF3B1, the
-     MDS-LB-RS alternative name, the proliferative-count redirect, and the
-     general precaution every mds rule now carries as its caution. The chapter
-     does not restate the individual entities' criteria, so it cannot confirm
-     the blast bands or the del(5q) rules — those remain recollection.
-
-     THE MPN RULES were assembled from the secondary literature — review articles
-     and the primary classification papers where they were reachable — and NOT from
-     the WHO blue book, which could not be accessed. Several specific items are
-     known to be unsettled and are flagged where they appear: PV's major-criterion
-     ORDERING differs between the two classifications in a way that changes which
-     combinations suffice, and no review corroborates the consequence; WHO-HAEM5's
-     PV marrow-waiver wording is from weak sources; and whether ICC adopted CEL's
-     4-week interval is genuinely unresolved in the sources.
-
-     THE BOUNDARY RULES — CHIP, CCUS, ICUS — are the exception to all of the
-     above: their criteria, figures and wording were read from WHO-HAEM5's clonal
-     hematopoiesis chapter itself, its Table 2.02 driver-gene list is transcribed
-     whole in MarrowFindings.js, and the comments quote the chapter's own framing.
-
-     THE MDS/MPN OVERLAP FAMILY is half and half. CMML was written from Box 2.19,
-     Table 2.13 and the chapter text together, with ICC 2022's Table 13 beside
-     them — criteria, subtyping, subgrouping, the mutation landscape and the
-     demographics all come from there, and the criteria this app cannot answer are
-     named at the rule rather than guessed at. It is the only rule in the family
-     whose two classifications have BOTH been read, and they turn out to differ
-     more than the shared name suggests; the differences are printed, not resolved.
-     mdsMpnSf3b1T is still secondary-literature recollection and its `requires`
-     array is the worked example of the known deviation below: anemia sits in it
-     as a hard gate, so recording anemia as ABSENT drops an SF3B1-mutated,
-     thrombocytotic case off the list entirely — and ICC 2022's criteria for THAT
-     entity have not been read. Where a rule names only WHO-HAEM5, that is a
-     statement about what was read and NOT a claim that the two agree.
 
    Three things were verified against multiple independent readings and are worth
    stating because each is the reverse of the obvious guess: WHO-HAEM5 calls the
@@ -152,15 +110,21 @@
    *unconfirmed*, which is a different bucket and a different comment. That is
    the property the whole engine rests on; see MarrowFindings.js.
 
-   THE POINT LADDER, so the numbers are not arbitrary:
+   THE POINT LADDER, so the numbers are not arbitrary. ONE POINT IS A FACTOR OF
+   TWO in how much commoner the finding is in this entity than in the marrows it
+   competes with, the marrow with no myeloid neoplasm among them. Points therefore
+   add where likelihoods multiply, and a prior (DX_PRIOR_BAND below) is on the
+   same scale, which is what lets the two be summed at all:
        +8  PATHOGNOMONIC — the finding IS the diagnosis. Nothing else in this
            table is compatible with it, so no accumulation of ordinary evidence
-           for anything else may come near it.
+           for anything else may come near it, and the entity's rarity stops
+           counting against it (DX_PATHOGNOMONIC).
+       +6  one rung below: another entity can show it, but narrowly
        +4  a defining criterion of this entity that another entity can also show
        +3  a major morphologic criterion
        +2  supportive
        +1  context
-       -2  argues against
+       -2  argues against, and further down the rarer the finding is in the entity
 
    THE TOP TIER WAS MISSING AND ITS ABSENCE WAS NOT COSMETIC. The ladder stopped
    at +4 and "a defining genetic abnormality is present" was written at +4 for
@@ -173,9 +137,9 @@
 
    THE TEST FOR THE TOP TIER, so it does not become a synonym for "important":
    name one other rule in this table that a case carrying this finding could
-   plausibly be. If you can, it is +4. BCR::ABL1 and the AML-defining fusions
-   pass; del(5q) and SF3B1 do not, because each is read by two rules, and JAK2
-   does not, because three MPN rules share it.
+   plausibly be. If you can, it is +6 at most. BCR::ABL1 and the AML-defining fusions
+   pass; del(5q) and SF3B1 are +6, because each is read by two rules, and JAK2 is +4,
+   because three MPN rules share it.
 
    AND THE ONE RULE THAT DECIDES WHERE ON THAT LADDER A FINDING GOES. The ladder
    says how big a point may be; this says whether it is a point at all:
@@ -232,6 +196,14 @@ function dxBelow(value, high) {
     return value < high;
 }
 
+/* Overall cellularity, entered as one number or a range, against an absolute cutoff. Unknown
+   when the range straddles it. */
+function dxCellBelow(f, limit) {
+    const ends = f.cellularity.ends;
+    if (ends === null) return null;
+    return ends[1] < limit ? true : (ends[0] >= limit ? false : null);
+}
+
 /* A [low, high] band against a threshold. UNKNOWN when the band straddles it —
    "MF-1 to MF-2" genuinely does not answer "is this MF-2 or worse", and rounding
    it either way would be inventing a grade the pathologist declined to give. */
@@ -241,6 +213,18 @@ function dxBandAtLeast(band, threshold) {
     if (band[1] < threshold) return false;
     return null;
 }
+
+/* Ring sideroblasts at or above a percentage. An iron stain read as showing none is a real
+   no, and one read as "present" without a count is not an answer. */
+function dxRingsAtLeast(f, pct) {
+    return f.ringSideroblasts.state === 'absent' ? false : dxAtLeast(f.ringSideroblasts.pct, pct);
+}
+
+/* THE QUESTION DOES NOT ARISE, which is neither a no nor "nobody has said". For a soft
+   criterion that another answer has made irrelevant: an SF3B1 mutation once found does not
+   need its ring sideroblasts. The engine drops the clause, where a null would list it as still
+   needed on a case that may have answered it. Only `expects` reads this. */
+const DX_MOOT = 'moot';
 
 function dxNot(value) {
     return value === null ? null : !value;
@@ -275,7 +259,8 @@ function dxAllOf(values) {
      who / icc   the names. `icc` only where the two classifications diverge —
                  CLAUDE.md requires naming both when they do, and naming ICC
                  where it agrees would imply a distinction that is not there.
-     family      'mds' | 'mpn' | 'overlap' | 'boundary' — which workup bonus and
+     family      'mds' | 'mpn' | 'overlap' | 'aml' | 'pcn' | 'boundary' | 'bmf' |
+                 'lymphoma' — which workup bonus and
                  which cross-family bonuses may reach it. Declared rather than
                  inferred from the id, and that is not tidiness: the bonus used to
                  key on `id.indexOf('mds') === 0`, which the moment an overlap
@@ -283,10 +268,17 @@ function dxAllOf(values) {
                  `mdsMpnSf3b1T` on the strength of its first three letters.
      requires    [label, f => true|false|null]   all must hold — DEFINITIONAL ONLY
      excludes    [label, f => true|false|null]   any true kills it
-     expects     [label, for, against, f => true|false|null]   soft criteria
+     expects     [label, for, against, f => true|false|null]   soft criteria.
+                 `against` may be a function of the case, where what an absence costs
+                 depends on another answer (dxPmfMegakaryocyteNumber)
      supports    [label, points, f => true|false|null, key?]
      prior       number | (f) => number          the prevalence baseline
      priorReason string                          why, for the Scoring view
+     baseline    (f) => boolean                  on the list whenever this is true, with or
+                 without a finding for it. `noNeoplasm`, which the priors are measured against
+     condition   (f) => string                   an "If …" clause for a criterion that is not
+                 met or not answered (dxConfirmationPrefix)
+     definedBy   the lesion that names the entity (same place)
      comment     (f, ctx) => string
 
    `requires` VERSUS `expects` is the distinction the whole differential rests on.
@@ -301,7 +293,7 @@ function dxAllOf(values) {
      PARTITION      it is one limb of a split of a single input shared by two or
                     more rules, so softening it would let rules that differ ONLY
                     in that limb both go live. The MDS-IB1/IB2 blast bands, the
-                    four boundary rules' cytopenia limbs, BCR::ABL1.
+                    cytopenia that separates CHIP from CCUS and ICUS, BCR::ABL1.
      ALWAYS ANSWERED  a CBC, a differential, a cellularity — where `false` really
                     is false rather than "nobody looked", so nothing is lost to
                     missing information and `expects` has no work to do.
@@ -329,8 +321,10 @@ function dxAllOf(values) {
    a finding that is commoner in half the rest of the table than it is in CML. The
    two questions give opposite answers here: leukocytosis is near-universal in the
    entity (so a large `against`) AND rare in the field of myelodysplastic,
-   boundary and acute candidates it is ranked against (so a large `for`). It is now
-   +4/−3.
+   boundary and acute candidates it is ranked against (so a large `for`). The
+   `against` is now -5. The `for` moved to the size of the count
+   (dxLikelihood.wbcOver25 and the rungs above it), because a mild leukocytosis is
+   common in the one part of the field that list leaves out, the reactive marrow.
 
    The genuinely small `for` is for a criterion that is near-universal in the
    entity AND common in the field — a hypercellular marrow, absent dysplasia,
@@ -365,40 +359,57 @@ function dxAllOf(values) {
    and CML is an uncommon one, and the numbers said the reverse — not because
    either figure was wrong, but because they were not the same kind of figure.
 
-   HOW TO PLACE A NEW ENTITY: put its FAMILY on the band first, then rank within
-   the family. This is what lets the MDS rules keep quoting shares of MDS: the
-   family is anchored at +1 and the subtypes are spread around it. Quoting a
-   figure on any other denominator is only legitimate as the derivation of the
-   tier — never as the tier itself.
+   HOW TO PLACE AN ENTITY. The marrow with no myeloid neoplasm is the reference, at
+   +2, and one point is a factor of two, so
 
-   BAND: -3 .. +2, as named tiers rather than free numbers.
+       prior = 2 + log2(how often this is the answer / how often there is none)
 
-       +2  what most of these marrows turn out to be — the non-neoplastic and
-           boundary outcomes. A marrow evaluated for an unexplained cytopenia is
-           more often not a neoplasm than it is one, and that fact belongs in the
-           ranking rather than in the reader's head.
-       +1  common: the myelodysplastic neoplasms as a family, and the clonal and
-           idiopathic cytopenias
-        0  unremarkable, and the default where a chapter has not been read. The
-           classical myeloproliferative neoplasms sit here: each is roughly as
-           common in the population as all of CML, and all of them together are
-           a smaller share of marrow practice than MDS.
-       -1  uncommon
-       -2  rare
-       -3  vanishingly rare
+   rounded. Two anchors fix the scale:
 
-   RESIDUAL CATEGORIES ARE BOUNDED. MDS-LB is 45-50% of all MDS by its own
-   chapter, MPN-NOS and AML-NOS are common for the same reason — they are what is
-   left over. So an honest prevalence number would raise exactly the rules that
-   must rank LAST, which is the inversion dxResidualCategory already exists to
-   undo. A residual's prior may not exceed the highest prior among the entities it
-   defers to.
+     THE UNEXPLAINED CYTOPENIA. Of 144 marrows taken for one, 17% were MDS, and 35%
+     of the rest carried a clone (Kwok, Blood 2015;126:2355). So ICUS, CCUS and MDS
+     stand at about 54 : 29 : 17, which is +1, 0 and -1 with ICUS one doubling
+     under the marrow whose cytopenia has an explanation.
+
+     INCIDENCE AS A RATIO TO MDS'S, for everything else. All of these are diagnosed
+     on a marrow, so the ratio of two incidences is close to the ratio of two
+     marrow counts. That is the one use a population figure has here: against
+     MDS's 4.2 per 100 000 (SEER), and never on its own.
+
+       AML 4.3 (Shallis, Blood Rev 2019;36:70)                      -1
+       CML 1-2, PV 1.57, ET 1.55                                    -2
+       PMF: fibrotic 0.44-1.5, prefibrotic 30-50% of all PMF        -3, -4
+       CMML 0.35-0.51                                               -4
+       agranulocytosis 0.35, aplastic anemia 0.2-0.3                -5
+       pure red cell aplasia 0.1                                    -6
+       CNL 0.01                                                     -8
+
+     A SUBTYPE is its family's prior plus log2 of its share. MDS-SF3B1 is 17% of
+     MDS, so -1 less 2.6.
+
+   BAND: -8 .. +2, AND IT WAS -3 .. +2. The narrow band left a disease that is one
+   marrow in several hundred only five points behind the commonest answer there is,
+   where the difference is eight or nine, and every finding downstream inherited the
+   error: an anemia alone ranked MDS-LB over ICUS, multilineage dysplasia ranked AML
+   with DEK::NUP214 over AML, a bland monocytosis was CMML. Each had been patched at
+   the weight of a finding. The base rate was what was wrong.
+
+   A RESIDUAL CATEGORY STANDS AT ITS PUBLISHED SHARE. MDS-LB and AML were capped,
+   because a leftover is common by construction. But while the genetics are out each
+   of them stands for every type the case may still turn out to be, which is exactly
+   when it should lead, and each is excluded by the type once that is found. MPN-NOS
+   needs no cap: at 5% of MPN or less its own share puts it last.
 
    IT IS PRINTED as its own evidence row, never folded silently into the total. A
    hidden constant that reorders the list is the least auditable thing there is,
    and this app's position is that a score whose reasoning cannot be read is not
    usable in this domain. */
-const DX_PRIOR_BAND = [-3, 2];
+const DX_PRIOR_BAND = [-8, 2];
+
+/* The top rung of the ladder, and the one that ends the prior: once a finding that
+   IS the diagnosis is in hand, how rare the diagnosis is no longer says anything.
+   Read by dxEvaluate. */
+const DX_PATHOGNOMONIC = 8;
 
 function dxPriorFor(rule, f) {
     const p = typeof rule.prior === 'function' ? rule.prior(f) : rule.prior;
@@ -424,16 +435,23 @@ const DX_BLAST_ICC = 10;
    too high costs a missed CML blast crisis. */
 const DX_BASOPHILIA_PCT = 2;
 
+/* The marrow's blasts against a percentage: the count where there is one, and otherwise
+   what was said of them (findingBlastBand), which answers 5% and leaves 10% and 20% open. */
+function dxMarrowBlastAtLeast(f, threshold) {
+    return dxBandAtLeast(f.blasts.marrowBand, threshold);
+}
+
 /* Blasts at or above a threshold in EITHER specimen, three-valued. Both
-   classifications write their thresholds as "blood or marrow", and an uncounted
-   specimen must not be able to fail the criterion on its own — so this is false
-   only when at least one was counted and neither reached it. */
+   classifications write their thresholds as "blood or marrow".
+
+   FALSE NEEDS THE MARROW. The blood can meet a threshold by itself and cannot fail one:
+   "most patients with acute leukemia or MDS have a higher percentage of BM blasts than PB
+   blasts" (Amin, Leukemia 2005;19:1567), and half of 1819 newly diagnosed NPM1 wild-type AML
+   had 9% or fewer in the blood (Farhat, Cancer 2026, PMID 42590967). This was false once
+   either specimen had been counted, so 8% blasts on a film took acute leukemia off the list
+   before anybody had looked at the marrow. */
 function dxBlastAtLeast(f, threshold) {
-    const marrow = dxAtLeast(f.blasts.marrow, threshold);
-    if (marrow === true) return true;
-    const blood = dxAtLeast(f.blasts.blood, threshold);
-    if (blood === true) return true;
-    return marrow === null && blood === null ? null : false;
+    return dxAtLeast(f.blasts.blood, threshold) === true ? true : dxMarrowBlastAtLeast(f, threshold);
 }
 
 /* Was this cytogenetic abnormality named? The same asymmetry findingGene() uses
@@ -512,21 +530,20 @@ const dxGate = {
        here is uncommon and marks advanced disease. Same waiver: the mild-anemia
        sentence in the introduction is about exactly this criterion.
 
-       A CONSEQUENCE WORTH KNOWING: on MDS-5q this gate can never hard-exclude,
-       because del(5q) plus megakaryocytic dysplasia — the rule's own two other
-       essential criteria — is itself the waiver's condition. So a non-anemic
-       del(5q) marrow lands in `incomplete` with the waiver printed rather than
-       vanishing. That is the intended behavior and not an accident of ordering:
-       the classification says this is the case to decide clinically, and the
-       comment puts the thresholds in front of the reader to decide it with. */
+       A CONSEQUENCE WORTH KNOWING: del(5q) beside dysplasia in any lineage is
+       itself the waiver's condition, so a dysplastic del(5q) marrow without anemia
+       lands in `incomplete` with the waiver printed rather than vanishing. The
+       classification says this is the case to decide clinically, and the comment
+       puts the thresholds in front of the reader to decide it with. WITHOUT the
+       dysplasia the gate does exclude, and the case is CCUS (dxMds5qDefines in
+       MarrowDxCh.js). */
     mdsAnemia: ['anemia', function (f) {
         return dxWaive(f, f.cytopenia.anemia);
     }],
 
     /* Also MDS-5q's, and also essential: "dysplasia involving megakaryocytes,
-       with or without dysplasia involving other lineages". The megakaryocyte is
-       the lineage this entity is about, which is why it gates here and is merely
-       counted everywhere else. */
+       with or without dysplasia involving other lineages". Read there as an
+       `expects`, since ICC takes the case without it. */
     megDysplasia: ['dysplasia involving megakaryocytes', function (f) {
         return f.dysplasia.megakaryocytic.atLeast10;
     }],
@@ -566,11 +583,8 @@ const dxGate = {
        gate; it never contributes an unknown. A null blood leaves the answer the
        marrow's, which is the behavior this gate had before the limb existed. */
     notAML: ['blasts below 20% in blood and marrow', function (f) {
-        const blood = f.blasts.blood === null ? null : f.blasts.blood < DX_BLAST_AML;
-        if (blood === false) return false;
-        return dxNot(dxAtLeast(f.blasts.marrow, DX_BLAST_AML));
+        return dxNot(dxBlastAtLeast(f, DX_BLAST_AML));
     }],
-    lowBlasts: ['marrow blasts <5%', function (f) { return dxBelow(f.blasts.marrow, 5); }],
     /* THE LOW-BLAST CRITERION IS TWO NUMBERS, and MDS-LB's criteria box writes them
        as one: "<5% bone marrow blasts and <2% peripheral blood blasts". They used to
        be two gates, and the second one's null was the bug — an uncounted film left
@@ -583,13 +597,30 @@ const dxGate = {
        may only ever FAIL, never contribute an unknown, and a null blood leaves the
        answer the marrow's. The cost is one line of audit trail — the reader sees a
        single combined criterion rather than two — which is the right trade for a
-       bucket that was wrong on every case without a differential. */
+       bucket that was wrong on every case without a differential.
+
+       EVERY RULE THAT NEEDS THE BLASTS NOT TO BE INCREASED READS THIS ONE. The boundary
+       categories and the marrow failures read the marrow alone, and 2% in the blood is MDS
+       with increased blasts in both classifications: a film with 3% was still offered as
+       "no morphologic evidence of a myeloid neoplasm". */
     lowBlastsBoth: ['blasts <5% in marrow and <2% in blood', function (f) {
-        const blood = f.blasts.blood === null ? null : f.blasts.blood < 2;
-        if (blood === false) return false;
-        return dxBelow(f.blasts.marrow, 5);
+        if (dxAtLeast(f.blasts.blood, 2) === true) return false;
+        return dxNot(dxMarrowBlastAtLeast(f, 5));
     }]
 };
+
+/* AN ESSENTIAL CRITERION THAT RANKS INSTEAD OF EXCLUDING, as the pair of clauses it takes.
+   The `expects` half carries the weight once somebody has answered. It cannot also hold the
+   question open, because a soft unknown is quiet: a marrow of 8% blasts with no blood count
+   would read as `supported`. The gate half does that, and never fails. The label is shared,
+   so the engine lists the criterion once. */
+function dxSoftGate(label, against, test) {
+    return {
+        asked: [function (f) { return test(f) === false ? label + ' - assessed' : label; },
+            function (f) { return test(f) === null ? null : true; }],
+        expected: [label, 0, against, test]
+    };
+}
 
 /* THE CLAUSE THAT KEEPS A CASE FROM BEING OFFERED AS MDS AND AS AML AT ONCE.
 
@@ -718,13 +749,28 @@ function dxDefiningConfirmed(rule, f) {
     return !rule.definedBy || rule.definedBy.finding(f) === true;
 }
 
+/* A label or a phrase may be a function of the case, for the one criterion that two
+   studies can answer: CCUS's clone is a mutation or a karyotype, and once the panel is
+   negative it is the karyotype that is being waited for. */
+function dxTextFor(text, f) {
+    return typeof text === 'function' ? text(f) : text;
+}
+
 /* "If cytogenetic studies show deletion of 5q, " — the opening that turns an
    assertion into a condition. Empty when the alteration is in hand, which is
-   what lets the flat sentence stand unchanged. */
+   what lets the flat sentence stand unchanged.
+
+   `condition` is the same for a criterion that is not a study: a rule offered against one
+   (dxMdsCondition), or one defined by a blast count nobody has made (dxAmlBlastCondition). */
 function dxConfirmationPrefix(rule, f) {
-    if (dxDefiningConfirmed(rule, f)) return '';
-    const d = rule.definedBy;
-    return `If ${d.study} studies show ${d.phrase}, `;
+    const clauses = [];
+    if (!dxDefiningConfirmed(rule, f)) {
+        const d = rule.definedBy;
+        clauses.push(`${dxTextFor(d.study, f)} studies show ${dxTextFor(d.phrase, f)}`);
+    }
+    if (rule.condition) clauses.push(rule.condition(f));
+    const said = clauses.filter(Boolean);
+    return said.length ? `If ${said.join(' and ')}, ` : '';
 }
 
 /* The classification sentence in whichever mood the genetics allow. `register`
@@ -753,8 +799,9 @@ function dxFindingReported(value) {
 /* ---------------------------------------------------------------------------
    The rule table
 
-   Declared empty here and filled by the five family files in LOAD ORDER, which
-   is therefore the array's order: MDS, MPN, MDS/MPN overlap, AML, boundaries.
+   Declared empty here and filled by the eight family files in LOAD ORDER, which
+   is therefore the array's order: MDS, MPN, MDS/MPN overlap, AML, plasma cell,
+   boundaries, marrow failure, lymphoid.
    That order is not cosmetic — dxUnresolvedPair() and the tie-breaks read it,
    so a family file moved in Marrow.html moves its rules with it. Add a family
    by adding a file and a script tag, never by editing this line.

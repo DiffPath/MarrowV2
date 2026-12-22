@@ -1,7 +1,7 @@
 # The MDS/MPN overlap candidates
 
 > Split out of the root `CLAUDE.md` so it is read on demand. Two rules today —
-> `cmml`, written from its own criteria box, and `mdsMpnSf3b1T`, which was not.
+> `cmml`, written from its own criteria box, and `mdsMpnSf3b1T`, since read against its own.
 
 ## The chapter re-read (2026-07-27)
 
@@ -52,10 +52,11 @@ criteria, the count-dependent requirement rule, the footnote-b history exclusion
 CMML-1/CMML-2 split all match; only the reference topic's reconstruction (made after the original
 box text was lost) had drifted, and has been corrected. Criteria,
 subtyping, subgrouping, the mutation landscape and the demographics all come from
-there. `mdsMpnSf3b1T` is still secondary-literature recollection and is the worked
-example of the known deviation in [diagnosis.md](diagnosis.md): anaemia sits in its
-`requires` as a hard gate, so recording anaemia as *absent* drops an *SF3B1*-mutated,
-thrombocytotic case off the list entirely.
+there. `mdsMpnSf3b1T` has since been read against Box 2.21 (`docs/who/mdsmpn-sf3b1t.md`) and ICC
+Table 16. The mutation and the platelet count gate it. Anemia (+1 / −4) and ring sideroblasts of 15% or
+more (+4 / −3) only score: anemia was once a gate, and recording it as absent dropped an *SF3B1*-mutated,
+thrombocytotic case off the list entirely. The mutation (+6) and the thrombocytosis (+4, level with ET's)
+are paid separately, so the platelets count before the panel is back.
 
 **ICC 2022's Table 13 has now been read too**, which makes `cmml` the only rule in this
 family with both classifications behind it — and they agree on less than the shared name
@@ -72,8 +73,6 @@ which is in the chapter's prose, and nothing else; and `NPM1` is in the table an
 though an *NPM1*-mutated case is excluded from the rule outright, because the exclusion is
 the rule's job and a landscape list quietly missing a gene the table prints is the harder
 thing to check.
-
-Still unread for this family: **ICC 2022's criteria for `mdsMpnSf3b1T`**.
 
 ## The requirement rule is the unusual part
 
@@ -107,6 +106,10 @@ a false is downgraded to **null**: the candidate stays on screen as `incomplete`
 caution says which criterion was never tested. Two absent criteria out of three do not
 establish that none is met, and a hard false there is exactly the silent removal
 [diagnosis.md](diagnosis.md)'s known-deviation note is about.
+
+**So each absent one is charged instead** (`expects`): no dysplasia −3, no clone −4, and no cytopenia −1,
+which is ICC's criterion. Passed free, they let CMML lead reactive monocytoses with an unremarkable marrow
+and a negative panel.
 
 ## Three criteria this app cannot answer, and what it does instead
 
@@ -190,11 +193,11 @@ engineered around; nothing in this app can report a percentage that finely.
 
 ## The likelihood ladder
 
-Everything below the defining criterion is a frequency or a demographic the chapter
-publishes, never a criterion said twice — which is what [diagnosis.md](diagnosis.md)
-asks `supports` to be. The demographics are the part no other rule had: **median age at
-diagnosis 71–76 years** and a **male predominance of 1.6–2.6:1** across four series, a
-point each because neither discriminates strongly alone.
+Everything below the defining criterion is a frequency the chapter publishes, never a
+criterion said twice — which is what [diagnosis.md](diagnosis.md) asks `supports` to be.
+**The demographics are in the prior now**: −4, about a tenth of MDS, and −6 under 50. "Age 70 or over" and
+"male" had a point each, but they describe the MDS and CCUS marrows it competes with just as well.
+Monocytes at 25% or more of leukocytes are +2 in the registry, and count against the boundary categories.
 
 The mutation landscape scores **2, not 4**: every gene on `CMML_GENES` is also mutated in
 MDS, so a hit says "myeloid neoplasm of this family", not "CMML". Its criterion

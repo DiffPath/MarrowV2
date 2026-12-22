@@ -19,7 +19,7 @@ ranks, and `MarrowDxPanel.js` renders.
 |---|---|
 | `MarrowDxMds.js` | myelodysplastic neoplasms (and `dxMdsCaution`, worn by all of them) |
 | `MarrowDxMpn.js` | myeloproliferative neoplasms (and `dxMpn`, which CMML also reads) |
-| `MarrowDxMdsMpn.js` | the MDS/MPN overlap — CMML |
+| `MarrowDxMdsMpn.js` | the MDS/MPN overlap: CMML and MDS/MPN-SF3B1-T |
 | `MarrowDxAml.js` | acute myeloid leukaemia |
 | `MarrowDxPcn.js` | the plasma cell family: plasma cell neoplasm, MGUS, no evidence of a PCN. **Marrow-side criteria only, written without a pasted chapter** — the comments say what serum studies must still settle, and the rules should be read against the MGUS/myeloma chapters when they are pasted |
 | `MarrowDxCh.js` | the boundaries: CHIP, CCUS, ICUS, no neoplasm |
@@ -34,10 +34,9 @@ files and before the engine**: its audit checks every entity weight against the 
 (a weight naming no rule is otherwise a typo that never fires and never complains), and the engine
 calls into it from `dxEvaluate`.
 
-**The WHO/ICC source text lives in `docs/who/*.md`, verbatim.** Fifteen WHO chapters and tables —
-the whole MDS family, clonal haematopoiesis with Table 2.02, MDS/MPN with CMML, four MPN entities
-(CML, PV, ET, PMF — the last carrying both the prefibrotic and the fibrotic criteria box), and
-Table 2.03, the myelofibrosis grading system — plus the full ICC paper. Never edit, reflow or
+**The WHO/ICC source text lives in `docs/who/*.md`, verbatim**: the chapter behind every myeloid
+entity the tab ranks, the tables they lean on (2.02, 2.03, 2.10, 2.13), and the full ICC paper.
+Never edit, reflow or
 summarise them; correct the code against them. The MDS-family ten were recovered from session
 transcripts after being lost to a context clear, which is the reason they are in the repo at all.
 
@@ -69,11 +68,15 @@ better fit for the **same** question, and the Differential view takes its thresh
 renders one table each. See [docs/diagnosis-lymphoid.md](docs/diagnosis-lymphoid.md).
 
 **The Specimen tab's template selection is a prior on the ranking** (`dxWorkupBonus`,
-`MarrowDxEngine.js`): the workup's family gets `DX_WORKUP_POINTS` and — the one exception to
+`MarrowDxEngine.js`): the workup's family gets `DX_WORKUP_POINTS` (5) and — the one exception to
 "only case evidence lifts a candidate" — escapes `unassessed`, so choosing "Rule out plasma cell
 neoplasm" on an otherwise blank form makes the differential exactly that family's three
 candidates. Family-scoped on purpose: an MDS workup must not lift AML candidates across the
-exact boundary the workup was opened to judge. `lymphoma` is mapped but has no rules yet.
+exact boundary the workup was opened to judge. Five is what it takes to carry MDS-LB, PV, ET or CML
+(prior -2) past "no neoplasm" (prior 2), which is what the author asked the template to do. An equal score
+goes to the workup's family too: ties break on the prior with the workup in it (`dxBaseRate`). The
+MDS/MPN overlap gets `DX_WORKUP_OVERLAP_POINTS` (3) from an MDS or an MPN workup, since it is sent as
+either question, and is not lifted out of `unassessed`.
 The template type still emits no report text of its own.
 
 ## The Diagnosis tab (`MarrowDx*.js`) and the findings snapshot (`MarrowFindings.js`)
@@ -102,33 +105,24 @@ The template type still emits no report text of its own.
 > same question — it is also flag-driven now (`residual: true`) rather than testing for `mpnU` by
 > id — and the Differential view takes its threshold per axis and renders one table each.
 
-> **The criteria in `dxRules` are a DRAFT, and the three families are draft to DIFFERENT degrees.**
-> They are isolated in one table so they can be checked line by line.
+> **The criteria in `dxRules` are a DRAFT**, isolated in one table so they can be checked line by
+> line. Every myeloid rule has been read against its own chapter in `docs/who/`. The plasma cell rules
+> have not, the lymphoid rules name no entity, and marrow failure has no chapter to be read against.
+> What each source corrected is in the sections below and under "Source paste history". The first
+> three MPN chapters show what to look for, because each error was in the shape of a rule:
 >
-> - The **MDS** rules were written from recollection. Three sources have now been read: the
->   *framing* chapter (see "What the MDS introduction settled") and the criteria boxes of
->   **MDS-5q** and **MDS-SF3B1**. Each box corrected criteria the recollected rule had wrong —
->   three of five for MDS-5q, two of six for MDS-SF3B1 — so the rate is holding. Every other
->   entity's criteria box remains unread: assume nothing in their thresholds, and expect the same
->   rate of correction when each is checked.
-> - The **MPN** rules were assembled from the secondary literature and the primary classification
->   papers where reachable, but *not* from the WHO blue book, which could not be accessed.
->   **CML, PV and ET are now the exceptions**, all three read against their own chapters.
->   - CML (`docs/who/mpn-cml.md`): the box has *two* essential criteria and the rule carried one,
->     having missed peripheral blood neutrophilic leukocytosis outright.
->   - PV (`docs/who/mpn-pv.md`): the **path structure** was wrong. Both accepted routes contain
->     major criterion 2 (the marrow), and the rule let a *JAK2*-positive erythrocytosis satisfy it
->     with no marrow criterion at all. The thresholds were right — 16.5/49 male, 16.0/48 female,
->     verified against the box — so the error was in the shape, not the numbers.
->   - ET (`docs/who/mpn-et.md`): the path structure again, and worse. **Major criterion 4 — the
->     driver mutation — was not represented at all**, scored +4 and required nothing. So a reactive
->     thrombocytosis met every gate ET had and landed `supported`: a confident call on the
->     commonest cause of a raised platelet count. The box's second path waives major 4 in exchange
->     for a *minor* criterion, and neither path lets a thrombocytosis through with no clonal
->     evidence and no secondary cause excluded.
->
->   PMF, prefibrotic PMF, CNL and MPN-NOS remain unread, and three corrections out of three read
->   is a reason to expect the same in each.
+> - CML (`docs/who/mpn-cml.md`): the box has *two* essential criteria and the rule carried one,
+>   having missed peripheral blood neutrophilic leukocytosis outright.
+> - PV (`docs/who/mpn-pv.md`): the **path structure** was wrong. Both accepted routes contain
+>   major criterion 2 (the marrow), and the rule let a *JAK2*-positive erythrocytosis satisfy it
+>   with no marrow criterion at all. The thresholds were right — 16.5/49 male, 16.0/48 female,
+>   verified against the box — so the error was in the shape, not the numbers.
+> - ET (`docs/who/mpn-et.md`): the path structure again, and worse. **Major criterion 4 — the
+>   driver mutation — was not represented at all**, scored +4 and required nothing. So a reactive
+>   thrombocytosis met every gate ET had and landed `supported`: a confident call on the
+>   commonest cause of a raised platelet count. The box's second path waives major 4 in exchange
+>   for a *minor* criterion, and neither path lets a thrombocytosis through with no clonal
+>   evidence and no secondary cause excluded.
 
 **PV's footnote b is the second waiver in the engine, and the shape is `dxWaive`'s.** "Major
 criterion 2 (bone marrow biopsy) may not be required in patients with sustained absolute
@@ -144,24 +138,21 @@ concedes that erythrocytosis "may be masked by an underlying iron deficiency" an
 presentations "can have normal blood counts" — then rules that such cases are *not* to be called
 masked PV but **MPN-NOS**, reviewed closely. The alternative diagnosis is one this table already
 carries, so the gate loses nothing.
-> - The **AML** rules were read against both primary papers directly, ICC's tables from raw markup —
->   so they are the most trustworthy of the three, though the blue book's per-entity criteria boxes
->   and ICC's supplemental Table 5 remain unread. Items that could not be verified are flagged at
->   the point of use.
->
-> The specific unsettled items are flagged at each rule; the header of `MarrowDxKernel.js` lists them.
 
 **Gates decide eligibility; points rank and explain.** `requires` / `excludes` are categorical — 12%
 blasts is not MDS-IB1 however much other evidence accumulates, so no score may reach past a gate.
 `supports` only ever order candidates that are *already* eligible. A pure score could produce a
 nonsense answer; pure gates would give a set with no order and no explanation. Every clause carries a
 reason string, and the UI always shows what counted and what is still missing — **a score whose
-reasoning cannot be read is not usable in this domain**. The ladder is documented in the file (+4
-defining, +3 major morphologic, +2 supportive, +1 context, −2 against) so the numbers are not magic.
+reasoning cannot be read is not usable in this domain**. The ladder is documented in the file (+8
+pathognomonic, +6 all but, +4 defining, +3 major morphologic, +2 supportive, +1 context, negatives
+against) so the numbers are not magic.
 
 > **THE SCORE IS A LIKELIHOOD NOW, NOT AN IMPORTANCE TALLY (reworked 2026-07-27).**
 > The paragraph above still describes what a *gate* is for, but the sentence "points rank and
-> explain" understates what points now carry, and the ladder it quotes has been superseded.
+> explain" understates what points now carry. **One point is a factor of two in likelihood, against
+> the whole field**: every rival, the reactive marrow included. The second half was missing until
+> 2026-12, and a weight that is right among neoplasms can be wrong against a marrow with none.
 >
 > **A weight is how much an input moves THIS entity relative to its competitors — not how important
 > the criterion is.** A clause that fires identically for every eligible candidate is worth nothing
@@ -181,16 +172,21 @@ defining, +3 major morphologic, +2 supportive, +1 context, −2 against) so the 
 >   discriminating among the candidates the rule already kept, not about the comparison the score is
 >   making. CML's neutrophilic leukocytosis is the case that proved it: an essential criterion, rare
 >   in the field of myelodysplastic and boundary candidates it competes with, written at `for: 1` —
->   the same point the rule paid for *anaemia*. Now +4/−3. A genuinely small `for` is for a criterion
+>   the same point the rule paid for *anaemia*. It went to +4/−3, and is now 0/−5: a mild leukocytosis
+>   is common in the reactive marrow, so the positive moved to the size of the count (`wbcOver25`,
+>   `wbcOver50`, `wbcOver100`). A genuinely small `for` is for a criterion
 >   near-universal in the entity **and** common in the field (a hypercellular marrow, absent
 >   dysplasia). See `MarrowDxKernel.js`. **Where the criterion is an *absence*, `for` is 0** —
 >   "granulocytic dysplasia absent, +1" paid a point towards CML to every non-dysplastic marrow in
 >   the world. `dxLikelihoodAudit()` warns on any other combination.
-> - **`prior`** — the prevalence baseline, band −3…+2, printed as its own evidence row.
+> - **`prior`** — the prevalence baseline, band −8…+2, printed as its own evidence row.
 >   **One denominator for the whole table: the entity's share of the marrows that reach this
->   differential**, never a general-population incidence and never a share of its own family.
->   Residual categories are **capped** at the highest prior among the entities they defer to:
->   MDS-LB is 45–50% of MDS, but it is common *because* it is what is left over.
+>   differential**, never a general-population incidence and never a share of its own family. It is
+>   `2 + log2(how often this is the answer / how often there is no neoplasm)`, rounded; the anchors are
+>   at `DX_PRIOR_BAND` in the kernel. Residual categories stand at their published share: while the
+>   genetics are out, MDS-LB is every type the case may still turn out to be, and each of those
+>   excludes it once found. **A pathognomonic finding (+8) settles the prior to 0**, since how rare a
+>   disease is says nothing once it has been shown.
 > - **`MarrowDxLikelihood.js`** — the registry, keyed by **input** rather than by entity, so
 >   "I ticked anaemia, what did that do?" is answerable in one place. Family defaults plus
 >   per-entity overrides, an explicit `against`, and `ladder` groups so threshold rungs compete
@@ -206,15 +202,10 @@ defining, +3 major morphologic, +2 supportive, +1 context, −2 against) so the 
 > The `mdsMpnSf3b1T` bug this started from is fixed: with anaemia recorded absent the candidate
 > stays on the list, ranks first, and shows `anemia with dyserythropoiesis (not met) −4`.
 
-> **STILL A DRAFT, AND UNEVENLY.** The migration is incremental, which creates a bias worth knowing
-> about: **an entity with more registered inputs outscores one with fewer for reasons that have
-> nothing to do with the case.** As of 2026-07-27 `mds5q`, `mdsSf3b1`, `mdsMpnSf3b1T`, `cml`, `pv`
-> and `et` have `expects`; priors are set for the eight MDS rules, CMML, CML, PV, ET and the four
-> boundary rules; the registry holds fifteen entries (the myelodysplasia-related mutation migrated
-> out of the engine, anemia, neutropenia, thrombocytopenia, thrombocytosis, any-somatic-mutation, the
-> four white-cell-magnitude ladder rungs, the two erythrocytosis rungs, and reticulin fibrosis
-> MF-2/3 and MF-1). Of the MPN family only CML, PV and ET are sourced; **no AML chapter has been
-> pasted at all**.
+> **AN ENTITY WITH MORE REGISTERED INPUTS OUTSCORES ONE WITH FEWER**, for reasons that have nothing to
+> do with the case. Every rule now has a prior and the registry holds 44 entries, so the bias no longer
+> comes from half-finished migration, but each new entry can bring it back. When you add one, give it
+> an answer for every rival that can show the finding, `noNeoplasm` first.
 
 > ## The chapter re-read (2026-07-27)
 >
@@ -251,7 +242,8 @@ defining, +3 major morphologic, +2 supportive, +1 context, −2 against) so the 
 > platelet-magnitude ladder for ET (the chapter publishes no median, unlike CML's ~80 ×10⁹/L); a
 > JAK2 VAF weight for PV (no threshold and no direction in the chapter); a "very complex" karyotype
 > rung for MDS-biTP53 (the app records a ticked key, not a count); a CNL weight on the white-cell
-> ladder (chapter unpasted — weighting it beside a sourced CML figure is the uneven-migration bias);
+> ladder (its rule gates on the count, and *CSF3R* is what separates it from a leukemoid reaction of
+> the same height);
 > and a CMML neutropenia weight, which was **removed**: it was justified by a quote that turns out
 > to be the anemia entry's sentence, and the word "neutropenia" appears zero times in that chapter.
 
@@ -261,16 +253,17 @@ defining, +3 major morphologic, +2 supportive, +1 context, −2 against) so the 
 > points is what three ordinary morphologic observations come to, so a demonstrated fusion could be
 > caught and passed by soft findings on another candidate. **The test, so the tier does not become a
 > synonym for "important": name one other rule in this table a case carrying this finding could
-> plausibly be.** BCR::ABL1 and the eight AML fusions pass; del(5q) and SF3B1 do not (two rules read
-> each), and JAK2 does not (three MPN rules share it).
+> plausibly be.** BCR::ABL1 and the eight AML fusions pass, as do *NPM1*, *CSF3R* T618I, bundles of
+> Auer rods, a lineage that is absent while the others are preserved, and multi-hit *TP53*, whose two
+> rivals (AML at 20% blasts, CCUS without dysplasia) are each decided by a gate.
 >
-> **ET's prior is the sharpest instance of that bias, and it is stated on the rule.** Prefibrotic
-> PMF carries no prior because its chapter has not been pasted, so ET's prior currently means
-> "ET has been read and prefibrotic PMF has not" as much as it means "ET is commoner". It happens
-> to be true that ET is the commoner of the two, but revisit the pair when the PMF chapter lands
-> rather than treating the gap as evidence. `dxUnresolvedPair()` is unaffected either way — it
-> compares the prior-free subtotal precisely so a prevalence figure can never settle the one
-> comparison the engine refuses to settle.
+> **`+6` sits below it, for a finding that all but names the entity and that one other rule can also
+> show**: del(5q), *SF3B1*, *CEBPA*, *TP53* in ICC's AML, promyelocytes ≥20%. JAK2 stays at +4 (three
+> MPN rules share it).
+>
+> **ET is −2 and prefibrotic PMF −4**: the PMF chapter makes the prefibrotic stage 30–50% of PMF, about
+> a quarter as common as ET. `dxUnresolvedPair()` compares the prior-free subtotal, so that figure can
+> never settle the one comparison the engine refuses to settle.
 
 > **THE PRIORS WERE ON THREE DENOMINATORS AT ONCE, AND THAT IS WHAT THE ONE-DENOMINATOR RULE ABOVE
 > FIXES.** The MDS rules quoted a share *of MDS*, the MPN rules quoted an annual incidence *per
@@ -278,11 +271,12 @@ defining, +3 major morphologic, +2 supportive, +1 context, −2 against) so the 
 > three incomparable quantities summed into one total, each individually true. The visible symptom
 > was chronic myeloid leukaemia at `prior: 2`, the top of the band, on 1–2 cases per 100 000, while
 > a cytopenia with a clone scored 0. Of the marrows that actually get sent, CCUS is one of the
-> commonest answers and CML is an uncommon one. **Rescaled:** the boundary family now sits at the
-> top (`noNeoplasm` +2, `ccus`/`icus` +1, `chip` 0), the MDS block is unchanged around +1, and the
-> MPN family sits at 0 — the figures did not change, the denominator did. Place a **family** on the
-> band first, then rank within it; a per-100 000 figure is legitimate as the *derivation* of a tier
-> and never as the tier itself.
+> commonest answers and CML is an uncommon one. The first rescaling put the families in the right
+> order but kept the band at −3…+2, which left a disease seen in one marrow of several hundred only
+> five points behind the commonest answer. **The band is now −8…+2** and each value is computed rather
+> than placed (2026-12): `noNeoplasm` 2, `icus` 1, `ccus` 0, `chip` −1, AML −1, MDS as a family −1, CML,
+> PV and ET −2, PMF −3, CMML −4, aplastic anemia −5, CNL −8. A per-100 000 figure is legitimate only as
+> a ratio to MDS's, both being diagnosed on a marrow.
 
 > **NEITHER POST-PV NOR POST-ET MYELOFIBROSIS HAS A RULE, though both have criteria.** They are
 > recorded at the foot of `docs/who/mpn-pv.md` and `docs/who/mpn-et.md`. Both require a documented
@@ -301,8 +295,9 @@ grudgingly in the eighth decade. Reading `f.age` costs the same seam `whoFor` an
 already use, and the untiered value is the overall figure, which is what to assume when the
 CBC carried no date of birth. **The age tier survived the denominator correction and the base tier
 did not** — the tier is a statement *within* the entity, so it is denominator-free; the base was
-+2 on a general-population incidence and is now 0, level with PV and ET, whose incidences CML's
-matches almost exactly.
++2 on a general-population incidence and is now −2 (−5 under 20), level with PV and ET, whose
+incidences CML's matches almost exactly. The MDS rules, CMML, CHIP, CCUS and three AML rules have age
+tiers for the same reason: an MDS at 30 is an eighth as likely as at 70.
 
 **Reticulin fibrosis is the case that justifies an input-keyed table.** MF-2/MF-3 hard-excludes
 essential thrombocythaemia and prefibrotic PMF on reproducibility grounds, and is seen in "as many
@@ -322,7 +317,8 @@ off — the clearable toggle-group pattern would let both pills go blank.
 **The tab has three views, a `.chipGroup` toggle apart, and they are the three questions in
 order: what would I write, what do I do next, why did it rank there.** **Comments** (default) is the
 working
-surface: the candidates that scored **> 0** and are not excluded/unassessed, ONE per page with the
+surface: every candidate that is neither excluded nor unassessed, whatever its score, as many cards as
+the panel holds, each with the
 comment prose it would produce and a "Use this comment" button, paged with `‹ n of m ›` arrows so a
 long differential is never a scroll. **Differential** is the plan — see below. **Scoring** is the debug surface: the "What the case says"
 findings summary at its head (the raw material the scoring is derived from, so it heads the audit
@@ -370,7 +366,7 @@ absence of a next step *is* the finding.
 candidate is in the differential when its rank score is within 4 of the leader's. An *absolute*
 cut-off is what the Comments view already had to remove: a total has no fixed zero, since a
 prevalence prior is negative for a rare entity and a contradicted soft criterion subtracts, so
-`score > 0` would filter aplastic anemia (prior −1) off its own worked example. 4 is the ladder's
+`score > 0` would filter aplastic anemia (prior −5) off its own worked example. 4 is the ladder's
 "a defining criterion another entity can also show" — one finding from changing the answer. Capped
 at `DX_DIFFERENTIAL_MAX = 5`.
 
@@ -424,9 +420,10 @@ Paging draws from the **stored** ranking (`dxResults` / `dxFindings`), never re-
 the arrows cannot reorder the list they move through; only `refreshDx()` re-ranks. The Use button and
 the page index both read that same stored ranking for the same reason.
 
-**Template type is capped at +1 and can never move a gate.** "Rule out MDS" says why the case was
+**Template type is worth five points and can never move a gate.** "Rule out MDS" says why the case was
 sent, not what it is; letting it open or close a criterion would make the tool agree with whoever
-filled in the Specimen tab.
+filled in the Specimen tab. Five points is enough to lead until a gate or a contrary finding says
+otherwise.
 
 **THREE-VALUED THROUGHOUT: true / false / null, where null is "nobody has said."** This is the
 property everything else rests on, and it is the same distinction the counter draws between `[0,0]`
@@ -443,12 +440,15 @@ plus **`unassessed`** — a candidate with nothing met and nothing scored. Witho
 suggested MDS-5q: every requirement unknown, so "pending", which sorted to the top. A candidate with
 nothing *for* it is the rule table reciting itself, not a suggestion.
 
-**What lifts a candidate out of `unassessed`: positive case points, its own workup, or EVERY gate
-met.** Not one met gate among unanswered ones, and not a met soft criterion worth 0. Both used to
+**What lifts a candidate out of `unassessed`: positive case points, its own workup, EVERY gate
+met, or being the `baseline`.** Not one met gate among unanswered ones, and not a met soft criterion
+worth 0. Both used to
 count, and both are met by most marrows: "blasts below 20%" put CMML at the top of a case with no
 monocyte count, at 0 points, with "The findings are consistent with CMML"; and "granulocytic
-dysplasia absent" (an absence, so `for` 0) put CML on screen for every non-dysplastic marrow. The
-all-gates-met limb is what keeps `noNeoplasm`, whose two gates are its whole content, visible.
+dysplasia absent" (an absence, so `for` 0) put CML on screen for every non-dysplastic marrow.
+`noNeoplasm` is the `baseline`: it is what every prior is measured against, so it is listed from the
+first value entered (`dxCaseEntered`). Without that a normal CBC suggested nothing, and an abnormal one
+was ranked against everything except the commonest answer.
 
 **Equal scores break on the prior, then table order.** Table order alone put every neoplasm ahead of
 the boundary rules, which load last, so a tie resolved to CCUS on an unsequenced marrow and to
@@ -479,8 +479,9 @@ confidence, never whether a finding registers.
 subtypes.** `MR_GENES_WHO` / `MR_GENES_ICC` in `MarrowFindings.js` (a DRAFT — verify) are the same
 eight-gene core, with ICC adding **RUNX1** where WHO-HAEM5 dropped it; the two are kept apart so a
 RUNX1-only case reads as MR by ICC and plain by WHO. `findingMR()` computes each as the usual
-tri-state (recorded → present, absent+resulted → false, else null). In the engine a present MR
-mutation adds **+2** to every `mds*` and `aml` candidate (like the workup bonus), and it renames at
+tri-state (recorded → present, absent+resulted → false, else null). A present MR
+mutation adds **+2** to every `mds*` and `aml` candidate (`dxLikelihood.mrMutation`), except
+`mdsSf3b1` and `amlMr`, which score it on their own rules, and it renames at
 the blast thresholds via `iccFor`/`whoFor`: at 10–19% ICC becomes *MDS/AML with myelodysplasia-related
 gene mutations* (WHO stays MDS-IB2 — its AML-MR starts only at 20%); at ≥20% it is *AML,
 myelodysplasia-related* (WHO, `mrWHO` only) / *AML with myelodysplasia-related gene mutations* (ICC).
@@ -683,27 +684,42 @@ criteria, the entity's name, and the shape of its `supports`.
 5q deletion", which was the 4th edition's name and remains ICD-11's label. The word had to go
 because the entity no longer requires isolation.
 
-**Three criteria were wrong.** The `requires` array is now the box's five essential criteria in its
-order: **anaemia** (not the family's generic "at least one cytopenia" — `dxGate.mdsAnemia`),
-**megakaryocytic dysplasia** (essential, where it had been a +2 support — `dxGate.megDysplasia`),
+**Three criteria were wrong.** The rule now asks the box's five essential criteria:
+**anaemia** (not the family's generic "at least one cytopenia" — `dxGate.mdsAnemia`),
+**megakaryocytic dysplasia** (essential, where it had been a +2 support — `dxGate.megDysplasia`; an
+`expects` at 0/−4 rather than a gate, since as a gate it deleted a confirmed del(5q) marrow whose only
+dysplastic lineage was erythroid),
 marrow blasts < 5%, **blood blasts < 2%** (missing entirely), and del(5q) alone or with **one**
 additional abnormality other than −7/del(7q). That last one counts `genetics.abnormalities`, since
 "isolated or with one additional" is a criterion about the karyotype's size; a complex karyotype
 recorded as the single key `complex` is caught by an exclusion instead.
 
-**On this rule the anaemia gate can never hard-exclude, and that is deliberate.** del(5q) plus
-megakaryocytic dysplasia — two of the rule's own essential criteria — is itself `dxWaiverFindings`,
-so a non-anaemic del(5q) marrow lands in `incomplete` with the waiver printed rather than vanishing.
+**On this rule the anaemia gate can hard-exclude only a marrow with no dysplasia recorded, and that is
+deliberate.** del(5q) plus dysplasia in any lineage is itself `dxWaiverFindings`,
+so a non-anaemic, dysplastic del(5q) marrow lands in `incomplete` with the waiver printed rather than
+vanishing.
 The classification says this is the case to decide clinically; the comment puts the thresholds in
 front of the reader to decide it with. `dxWaive(f, value)` is the shared applicator so the generic
 gate and this one cannot drift.
 
+**A del(5q) marrow this rule refuses is CCUS, and it used to be nobody's (2026-12).** CHIP, CCUS and
+no-neoplasm all excluded on the *lesion*, so del(5q) with thrombocytopenia alone, with −7, or in a
+marrow with no dysplasia came back with prefibrotic PMF at −10. They now ask `dxMds5qDefines`: MDS-5q
+takes the case only with anemia, dysplasia, and neither −7/del(7q) nor a complex karyotype. The CCUS rule
+prints both names, since ICC calls these "MDS with del(5q)" or "MDS, NOS without dysplasia"
+(`dxCcusIcc`).
+
+**The WHO name needs its lineage.** With the megakaryocytes assessed and not dysplastic, this rule
+prints MDS-LB for WHO-HAEM5 beside ICC's "MDS with del(5q)" (`dxMdsLineageNames`). MDS-SF3B1 does the
+same for the erythroid line.
+
 **Its `supports` are the first real likelihood ladder in the table** — the thing
 `docs/diagnosis.md` has been asking for above and that no rule had. Every clause below the defining
-abnormality is a frequency the chapter publishes rather than a criterion restated: non-lobated /
-hypolobated megakaryocytes **+3** (the characteristic morphology, where the gate takes the generic
-form), megakaryocytes increased in number **+2**, macrocytic anaemia **+2**, thrombocytosis **+1**
-(one third of cases), female sex **+1** (the introduction names MDS-5q as the exception to MDS's
+abnormality (+6) is a frequency the chapter publishes rather than a criterion restated: non-lobated /
+hypolobated megakaryocytes **+3** (the characteristic morphology, where the criterion takes the generic
+form), megakaryocytes increased in number **+2**, macrocytic anaemia **+2**, thrombocytosis **+3**
+(one third of cases, and rare in every other MDS), erythroid hypoplasia **+2**, female sex **+1** (the
+introduction names MDS-5q as the exception to MDS's
 male predominance). Two negatives carry the chapter's own hedges: significant granulocytic dysplasia
 **−2** ("uncommon") and MF-2/MF-3 **−2** ("typically absent"). Neither disqualifies, because neither
 is written as a criterion.
@@ -765,10 +781,12 @@ demonstrated is all that can honestly be claimed while the studies are out.
 From WHO-HAEM5's *MDS with low blasts and SF3B1 mutation*. Two of six essential criteria were
 missing and one was being applied more loosely than the box allows.
 
-**Two criteria were absent.** `requires` is now the box's list: SF3B1 mutation, **erythroid lineage
+**Two criteria were absent.** The rule now asks the box's list: SF3B1 mutation, **erythroid lineage
 dysplasia** (`dxGate.erythroidDysplasia`, new — the rule had the generic "dysplasia in ≥ 1 lineage",
-which admits a purely granulocytic marrow to a disease of ineffective erythropoiesis), marrow blasts
-< 5%, **blood blasts < 2%** (missing, exactly as in MDS-5q), and at least one cytopenia. The
+which admits a purely granulocytic marrow to a disease of ineffective erythropoiesis; an `expects` at
+2/−4), marrow blasts
+< 5%, **blood blasts < 2%** (missing, exactly as in MDS-5q), and at least one cytopenia
+(`dxMdsLesionCytopenia`, under "Dysplasia and cytopenia rank" below). The
 "without thrombocytosis" half of the cytopenia criterion was already carried as an exclusion,
 pointing at MDS/MPN-SF3B1-T.
 
@@ -776,7 +794,9 @@ pointing at MDS/MPN-SF3B1-T.
 qualify" — so `genetics.sf3b1Vaf` is read *inside* the gate and a reported fraction below 5 makes it
 **false** even though the gene is mutated. This is the only place in the table where a recorded
 mutation does not count as one. A variant the laboratory reported without a fraction is unaffected:
-no number is not a low number, and the gate stays true.
+no number is not a low number, and the gate stays true. **ICC's floor is higher, and it has a second
+limit:** "SF3B1 (≥10% VAF), without multi-hit TP53, or RUNX1" (Table 20). `dxIccSf3b1` carries both, and
+outside them the ICC name is MDS, NOS.
 
 **The surrogate is stated, not admitted.** The box lets ring sideroblasts ≥ 15% stand in for the
 mutation "if SF3B1 mutation analysis is not available" — but the terminology note is equally
@@ -794,23 +814,25 @@ wildtype SF3B1* tells the reader something *excluded: no SF3B1* does not, and th
 optimal classification of those cases is unresolved. `SPLICEOSOME_GENES_NON_SF3B1` deliberately
 omits SF3B1 — including it would have the clause exclude the entity it defines.
 
-**The second likelihood ladder.** SF3B1 **+4**; ring sideroblasts identified **+3** and ≥ 15%
-a further **+2** (found in 90% of low-blast MDS with ≥ 5% ring sideroblasts, so each is strong
-evidence of the other and neither is a criterion once the other is known); erythroid predominance
+**The second likelihood ladder.** SF3B1 **+6**; ring sideroblasts one rung each: present but not
+counted **+2**, 5–14% **+3**, ≥ 15% **+4** (SF3B1 is found in 90% of low-blast MDS with ≥ 5% ring
+sideroblasts, so each is strong
+evidence of the other and neither is a criterion once the other is known); an iron stain read below 5%
+**−3**, which is `DX_MOOT` once the mutation is found; erythroid predominance
 **+2** and hypercellular for age **+1** (the chapter's marrow description, in two halves);
-microcytosis **−2**, granulocytic dysplasia **−1** ("most cases show none"), megakaryocytic
-dysplasia **−1** ("uncommon"), MF-2/MF-3 **−2** ("typically absent"). Erythroid dysplasia is
-**absent** from the list because it gates — restating a gate as a point is the deviation this
-document opens with.
+microcytosis **−2**, megakaryocytic
+dysplasia **−1** ("uncommon"), MF-2/MF-3 **−2** ("typically absent").
 
 **Sex is deliberately unscored here**, and the contrast with MDS-5q is the reason to say so. The
 chapter calls the male preponderance slight, and MDS overall has a slight male preponderance — so it
 does not discriminate between this entity and the family it sits in, which is the only thing a point
 is for. MDS-5q earns female **+1** precisely because it is the *exception* to that baseline.
 
-**Macrocytosis scores nothing either.** The chapter allows "macrocytic normochromic **or**
-normocytic normochromic" anaemia, so neither presentation is evidence. What means something is
-*microcytosis*, and what it means is look elsewhere — hence the −2 and the mimic list below.
+**Macrocytosis is +1, as it is on MDS-LB.** The chapter allows "macrocytic normochromic **or**
+normocytic normochromic" anaemia, so it separates this entity from its own family no better than sex
+does. Unpaid here it was a point to the residual category over this one on a finding both have, and
+against the reactive marrow it is evidence. *Microcytosis* says look elsewhere, hence the −2 and the
+mimic list below.
 
 **The cautions are mostly about things a marrow cannot answer.** The non-neoplastic causes of ring
 sideroblasts (alcohol, lead, benzene, isoniazid, zinc-induced copper deficiency, congenital
@@ -832,7 +854,8 @@ duplicate copy of that fixture into `harness.js`, since two copies is how the dr
 ## MDS-biTP53 — the third rule read against its box, and the most under-representable
 
 Its criteria box added **two essential criteria the rule did not have**: the cytopenia and the
-dysplasia. Both had been left out on the assumption that the genetic lesion carried the diagnosis
+dysplasia (each ranks at 0/−4 rather than gating once the marrow shows dysplasia or increased blasts). Both had
+been left out on the assumption that the genetic lesion carried the diagnosis
 alone — the same shape of error MDS-5q's box corrected — and it is worth naming the pattern, because
 it is now three for three: **a rule written from recollection is too permissive, not too strict.**
 The blast criterion also gained its other half; the box reads "<20% of cells in the peripheral blood
@@ -856,15 +879,11 @@ for biallelic TP53. `dxExcludeBiTp53` is now on `mdsIB1`, `mdsIB2`, `mdsF` and `
 More than any rule so far. Each is stated in the caution rather than guessed at, but four are
 genuine gaps in `marrowFindings()` and are listed here because the code comments point at this list:
 
-1. **Copy-neutral LOH has no finding, and its absence is a FALSE NEGATIVE rather than an unknown.**
-   `tp53MultiHit` reaches `true` by two routes only — two mutations, or one plus `del17p`. A single
-   mutation with documented cnLOH and no 17p deletion currently evaluates to **`false`** once the
-   karyotype has resulted (`MarrowFindings.js`), which is an affirmative WHO case scored as failing
-   the defining gate. This is the one item here that is a defect and not merely a limitation: it is
-   the silent removal this document's known-deviation note is about, and it should probably become
-   `null` until a `tp53Loh` finding exists. **Not changed without a decision** — `tp53MultiHit` is
-   read by `amlTp53`, `mdsLB` and the two supersession excludes, so widening it to `null` weakens
-   every one of them.
+1. **Copy-neutral LOH has no finding.** `tp53MultiHit` reaches `true` by two routes only — two
+   mutations, or one plus `del17p`. A single mutation with 17p intact used to be **`false`**, which
+   scored a cnLOH case as failing the defining gate. It is now `null` where the VAF is above 49% or the
+   karyotype is complex (item 4), and still `false` below that, so a cnLOH reported with a lower VAF
+   cannot be entered. That needs a `tp53Loh` input.
 2. **A banding-level del(17p) is being used as a definitive second hit.** The chapter says the "mere
    detection of 17p13.1 deletion is not usually sufficient" and asks for FISH or another copy-number
    technique alongside sequencing of exons 4–11. Nothing distinguishes a FISH-confirmed 17p13.1 loss
@@ -877,12 +896,15 @@ genuine gaps in `marrowFindings()` and are listed here because the code comments
    differential diagnosis but *not* in the essential criteria, which is why it is a caution and not
    an exclusion. A counter cell would close it, the way `Promonos` closed the promonocyte gap; see
    [counter.md](counter.md).
-4. **A VAF >49% is presumptive of the second hit — and the chapter says "not definitive".** So it is
-   stated and never scored or gated, which is the clearest instance yet of a source explicitly
-   asking for the null state. Its own precondition, that a constitutional TP53 variant be ruled out,
-   is also unrecorded, and the caution says so in the same sentence.
+4. **A VAF >49% is presumptive of the second hit — and the chapter says "not definitive".** So it
+   never gates, and since 2026-12 it ranks: `tp53Presumptive` (a single mutation with a VAF above 49% or
+   in a complex karyotype) is +6 here and −3 on the other MDS types, because presumptive is what a
+   likelihood is. More than 90% of biallelic cases have a complex karyotype by the same chapter, so one
+   that has resulted and is not complex is −3 where the second hit is unproven, and `DX_MOOT` where it is
+   proven or presumed. The precondition, that a constitutional TP53 variant be ruled out,
+   is unrecorded, and the caution says so.
 
-Two smaller ones: the complex-karyotype support says "≥3 abnormalities" in its label but the finding
+Two smaller ones: the complex-karyotype criterion says "≥3 abnormalities" in its label but the finding
 behind it is a ticked vocabulary key with no arity test, so the count is whatever the person ticking
 it meant; and p53 immunohistochemistry, which the chapter offers as a screen correlating with VAF,
 has no stain entry.
@@ -917,7 +939,8 @@ they defer to, and pass the finding's own three-valued answer through where the 
 unknown — so an outstanding karyotype still leaves MDS-LB *unconfirmed* rather than *confirmed*.
 **They must be kept in step with `mds5q`'s and `mdsSf3b1`'s own gates**, which is why they sit
 immediately above them rather than inline. `mdsTp53` has no disqualifier beyond
-`dxExcludeAmlDefining`, so the multi-hit clause stays a bare finding.
+`dxExcludeAmlDefining`, so the multi-hit clause stays a bare finding. The boundary rules made the same
+slip with del(5q) until 2026-12 (`dxMds5qDefines`, under MDS-5q above).
 
 The generalisation that survives all four boxes is therefore about direction of **error**, not
 direction of strictness: *a rule written from recollection states its own criteria too loosely and
@@ -953,25 +976,19 @@ the engine to rank a distinction that is arithmetic.
 
 ### Open items
 
-1. **Megaloblastoid change alone satisfies the dysplasia gate, and it is the deficiency mimic.** The
-   chapter says megaloblastic changes "by themselves are insufficient to establish dyserythropoiesis",
-   and the fourth essential criterion asks for nutritional deficiency to be excluded — so the one
-   feature that cannot establish erythroid dysplasia is also the morphologic signature of the thing
-   most likely to be causing it. `megaloblastoid` currently sits in `dysplasticDescriptors.erythroid`
-   (`MarrowFindings.js`) like any other descriptor, so a marrow whose only erythroid finding is
-   megaloblastoid change returns `dysplasia.any === true`. **Not changed without a decision** — the
-   fix is to split the vocabulary so the descriptor is admitted only alongside another feature, and
-   that touches every rule that reads dysplasia. Handled meanwhile by a caution on `mdsLB` that fires
-   when it is the *only* erythroid feature recorded.
-2. **`mdsH`'s cellularity gate says "age-adjusted" and tests the raw percentage.**
-   `f.cellularity.hypoForAge` is the age-adjusted question and `f.age` is often available via
-   `cbcPatientAge()`. `mdsLB`'s new hypoplastic exclude deliberately reads the *same* raw number as
-   `mdsH`'s gate, so the two agree — fixing one without the other would split them. Out of scope for
-   this box; it is `mdsH`'s bug, and its own chapter has not been read yet.
-3. **ICC 2022 recognises "MDS, NOS without dysplasia"** (for cases with −7/del(7q) or a complex
-   karyotype and no dysplastic lineage). That case is unreachable here, because `dxGate.dysplasia` is
-   a `requires` — correctly, per WHO. So it is an ICC-side gap rather than a bug, and `iccFor`'s
-   `'MDS, NOS'` fallback would be its natural home.
+1. ~~**Megaloblastoid change alone satisfies the dysplasia gate, and it is the deficiency mimic.**~~
+   **Closed (2026-12).** The chapter says megaloblastic changes "by themselves are insufficient to
+   establish dyserythropoiesis", and the fourth essential criterion asks for nutritional deficiency to be
+   excluded. So a marrow whose only erythroid finding is megaloblastoid change now leaves erythroid
+   dysplasia **unestablished** (`null`), and each MDS rule is charged 2 (`megaloblastoidOnly`). Ring
+   sideroblasts ≥ 15% do establish it (Table 2.10 lists them under dyserythropoiesis), which is what
+   keeps an MDS-SF3B1 described only as megaloblastoid.
+2. ~~**`mdsH`'s cellularity gate says "age-adjusted" and tests the raw percentage.**~~ **Closed** by its
+   own chapter: see `dxHypoplasticCellularity` below.
+3. ~~**ICC 2022 recognises "MDS, NOS without dysplasia"**~~ (−7/del(7q) or a complex karyotype and no
+   dysplastic lineage). **Closed**: WHO calls that case CCUS, so the CCUS rule offers it and carries the
+   ICC name (`dxCcusIcc`): "MDS with mutated *TP53*" when the clone is multi-hit *TP53*, "MDS with
+   del(5q)" and "MDS with mutated *SF3B1*" when it is one of those.
 4. **Serial differentials have no representation.** "The finding of rare blasts in the peripheral
    blood on two separate occasions may qualify as MDS with excess blasts" — the app records one
    occasion and has no view of a prior count, so this can only ever be the prompt it now is.
@@ -1027,6 +1044,21 @@ did the same at the top. `dxAllOf([dxAtLeast(…), dxBelow(…)])` is the half-o
   three names at equal score. `dxExcludeMdsFibrosis` collapses to a boolean, so an *unperformed*
   reticulin leaves IB1/IB2 alone and only `mdsF` unconfirmed.
 
+### Dysplasia and cytopenia rank on these rules, and do not gate (2026-12)
+
+A marrow of 8% blasts with dysplasia recorded as absent came back as CMML, because every rule that knew
+what the blasts meant had refused it: MDS for want of dysplasia, AML for want of 20%, the boundary rules
+for having them. Both criteria are essential in the box, so both are still asked, and an unanswered one
+still leaves the case unconfirmed (`dxSoftGate`). A recorded absence costs 2 for dysplasia and 4 for the
+cytopenia. Without the cytopenia the comment is conditional ("If a persistent cytopenia is documented, …",
+`dxMdsCondition`). Without the dysplasia only ICC has a name for the case, so only ICC's is printed
+(`dxMdsNames`).
+
+**MDS-SF3B1 and MDS-biTP53 keep the cytopenia as a gate until the marrow shows something**
+(`dxMdsLesionCytopenia`). A mutation, normal counts and an unremarkable marrow are CHIP. With dysplasia or
+increased blasts CHIP cannot take the case and MDS-LB and MDS-IB have deferred to the lesion, so from
+there the cytopenia ranks at −4 with the conditional comment.
+
 ### hMDS: three of five essential criteria were wrong
 
 - **The cellularity threshold is two-tiered and the tier is the patient's age** — "below 30% in
@@ -1062,15 +1094,11 @@ a 15%-cellular marrow whose only dysplastic lineage is erythroid is **not** hMDS
 
 1. ~~**Auer rods are not recorded anywhere in the application.**~~ **Closed** — see
    "Auer rods, and the shape of a finding that can only promote" below.
-2. **A cellularity entered as a range is invisible to every rule.** `f.cellularity.pct` reads
-   `#coreCellAbs` only, and `coreCellExclusive()` clears the absolute the moment a range is typed. So
-   "10–20% cellular" leaves `pct === null`, hMDS's defining gate permanently unknown, and `mdsLB`'s
-   hypoplastic exclude never firing. `f.cellularity.quality` and `f.cellularity.severity` are exposed
-   and read by no rule in the table. The fix is a `pctRange` field graded by its worse edge, the
-   convention `coreCellDerive` already uses.
+2. ~~**A cellularity entered as a range is invisible to every rule.**~~ **Closed**: `f.cellularity.ends`
+   holds the range (one number is both ends) and `dxCellBelow` answers a cutoff both ends clear.
 3. **ALIP has no finding.** "Abnormal localization of immature precursors" is the chapter's
-   characteristic architectural feature and the `coreIncreasedBlasts` descriptor is the closest
-   thing, which `marrowFindings()` does not read at all.
+   characteristic architectural feature. The core's `coreIncreasedBlasts` descriptor is the closest thing,
+   and reads as blasts increased but uncounted (`findingBlastBand`).
 4. **Neither the germline status of a variant nor the family history is recorded**, and hMDS's box
    asks for both — germline GATA2, DDX41, Fanconi and telomerase-complex mutations "should be
    excluded, especially in younger individuals, on the basis of comorbidities and family history".
@@ -1103,10 +1131,15 @@ touched the dropdown scores precisely as it did before the clause existed, and n
 `=== false`. Verified: 1890 synthetic cases across the blast, cellularity and rod axes, no throws,
 and every `auerRods: null` row identical to its pre-change ranking.
 
-**What it must NOT do is drag a low-blast case upward.** The criterion is "at any blast count *within
-this range*", so the rod limb is a band and not a bypass: a 3% marrow with Auer rods stays MDS-LB,
-and a 25%/6% case stays acute leukaemia because `dxMdsIbBand`'s 20% ceiling is read before either
-limb. Both are in the verification matrix, and the second is the one to keep pointed at — a rod limb
+**The rods define MDS-IB2 at any count below 20% (corrected 2026-12).** This section used to say a 3%
+marrow with Auer rods stays MDS-LB, reading the criterion as "at any blast count within the MDS-IB
+range". The box's own words are "or with the presence of Auer rods", with no floor, and the
+classification's own table is plainer: "10-19% BM or 5–19% PB or Auer rods" (Khoury, Leukemia
+2022;36:1703, Table 3). Of nine such low-blast cases five became AML and three more were fatal within a
+year (Willis, Am J Clin Pathol 2005;124:191). So the rods admit the case to IB2 at
+any count under 20%, and exclude it from MDS-LB, MDS-h and the boundary rules. A 25%/6% case still stays
+acute leukaemia because the 20% ceiling is read before either
+limb, and that is the case to keep pointed at — a rod limb
 written as a bare `auerRods === true` would have re-opened the AML leak from the other side.
 
 **`BLAST_DESCRIPTORS` is the one key list that lives in `MarrowDescriptors.js` rather than in a tab**,
@@ -1147,11 +1180,9 @@ not excluded on morphologic grounds. `dxBlandMarrowText` prints only the negativ
 established: "blasts are not increased" is a claim about a count and is dropped on an uncounted
 marrow, the same rule `dxFindingReported` enforces for positive results.
 
-**They are the one family read from the source text.** The criteria, the driver-gene table, the
-0.5–1%/year progression rate, the higher-risk genes, the clone-size and multiple-gene risk factors,
-the cardiovascular association and the VEXAS findings all come from WHO-HAEM5's clonal
-haematopoiesis chapter — unlike the MDS rules (recollection) and the MPN rules (secondary
-literature).
+**They were read from two pasted chapters**, `docs/who/ch-clonal-hematopoiesis.md` and `docs/who/ccus.md`. The criteria,
+the driver-gene table, the 0.5–1%/year progression rate, the higher-risk genes, the clone-size and
+multiple-gene risk factors, the cardiovascular association and the VEXAS findings all come from them.
 
 **Table 2.02 is transcribed whole** into `CH_DRIVER_TABLE` (`MarrowFindings.js`) — all-or-nothing by
 necessity, since a partial copy would let a real driver read silently as a passenger. Each row
@@ -1179,10 +1210,16 @@ nothing to do with. Exon-restricted rows (ASXL1 11–12, PPM1D 5/6, CALR 9, NOTC
 class match and record `exonUnverified` — a variant string carries no exon number, and guessing is
 the one thing not allowed.
 
-**CCUS deliberately does NOT gate on the table.** Table 2.02 is the published essential criterion
-for *CHIP*; the criteria for a clonal cytopenia are their own chapter, unread here, and clonality
-can be shown by findings the table does not cover. Being stricter than the source is worse than
-being general, so the table informs CCUS's comment and never closes the category.
+**CCUS deliberately does NOT gate on the table.** Its own essential criterion is a Table 2.02 mutation
+"or a clonal chromosomal abnormality", and its text allows CH-associated somatic driver mutations more
+broadly. So any somatic variant at the threshold or a named karyotypic abnormality is a clone here
+(`dxCytopeniaClone`), and the table informs the comment without closing the category.
+
+**What ends all four.** A lesion defining a myeloid neoplasm (for del(5q), only
+where MDS-5q can take the case: `dxMds5qDefines`), Auer rods at any count, blood blasts ≥ 2%, and aggregates of spindled mast
+cells, which are systemic mastocytosis and have no rule of their own. Megakaryocytes with MPN atypia cost
+3 (`dxNoMpnMegakaryocytes`) and do not exclude, since the reading is poorly reproducible. BCR::ABL1 has no
+control on screen, so a resulted karyotype answers for it here (`dxPhiladelphia`).
 
 **The clone-size criterion excludes, and is never required.** VAF ≥2% (≥4% for an X-linked gene in a
 male — a hemizygous X reads at twice the fraction, so the higher bar is the same clone size) is
@@ -1203,7 +1240,8 @@ of a myeloid neoplasm is precisely what CHIP requires, so a clone does not make 
 false — it makes it the wrong headline, and without the penalty the marrow that *is* clonal
 haematopoiesis ranked "no morphologic evidence" first, 5 to 4, with the clone mentioned nowhere.
 Gating it instead would make every unsequenced reactive marrow — most of them — read as awaiting a
-study nobody ordered.
+study nobody ordered. Its comment names a clonal karyotype, and so does CHIP's: a report that left out a
+del(5q) or −7 would read as one that missed it.
 
 **ICUS says which of two things it is looking at.** ICUS and CCUS are separated by sequencing alone,
 and the chapter says in terms that flow cytometric and immunohistochemical surrogates are not
@@ -1257,7 +1295,7 @@ Changes, each sourced at the point of use:
 - **Erythrocytosis at PV's threshold** -3 on both PMF stages (both boxes: not meeting PV criteria).
 - **Prefibrotic PMF**: "age 60 or over" removed (common to the whole field); normocellular -2
   ("hypercellular, unlike most cases of essential thrombocythaemia").
-- **Plasma cells >= 10%** 3 -> 4 on the plasma cell neoplasm rule.
+- **Plasma cells >= 10%** 3 -> 4 on the plasma cell neoplasm rule (since graded: 4, 6 from 20%, 8 from 60%).
 - **CMML's comment is conditional on a clone** when dysplasia is assessed absent at >= 1.0 x10^9/L
   (`definedBy`): the commonest over-call, reactive monocytosis, now reads "If cytogenetic and
   molecular studies show a clonal abnormality, the findings would be consistent with ...".
@@ -1268,6 +1306,11 @@ Not changed, deliberately: MDS/MPN-SF3B1-T's anemia `for` (the search wanted +2;
 why it is +1), hypercellularity on MDS-LB/MDS-SF3B1 (this file names it as the legitimate +1), and
 every prior.
 
+**Since resolved (2026-12):** reactive monocytosis is ranked as no neoplasm until the monocytes reach 25% or
+a cytopenia or clone joins them; `noNeoplasm` has a `baseline` and no longer drops out on an untouched row;
+and the megaloblastic question below was decided as the simulation priced it. B12 deficiency is still called
+MDS-LB, but only under the rule-out-MDS template. The paragraph is kept for its reasoning.
+
 **Still weak, and why.** Reactive monocytosis is still ranked CMML (its comment is now conditional);
 an untouched dysplasia row drops "no morphologic evidence of a myeloid neoplasm" to `unassessed`,
 so a normal marrow with one lineage unanswered can return no suggestion, or a one-point one; and the
@@ -1276,6 +1319,117 @@ above, and the simulation priced it: treating megaloblastic change ALONE as not 
 dyserythropoiesis recovers 25-30 points of that presentation for an 8-point loss on MDS-SF3B1 with
 genetics pending (its cases often name only megaloblastic change). Table 2.10 also lists ring
 sideroblasts under dyserythropoiesis, which would likely recover those. A decision, not yet taken.
+
+## Likelihood review (2026-12)
+
+The ranking was reworked so that the first suggestion is the likeliest one on what has been entered, and
+changes at the count where the likelihood changes. Each weight's reasoning and citation is beside it in the
+code; this section holds what is not visible from any one rule.
+
+**The scale.** One point is a factor of two against the whole field, the reactive marrow included. A prior is
+2 + round(log2(its share of marrows / the share with no neoplasm)), from −8 to +2, so a rare entity starts far
+behind and its own lesion (+6, or +8 when nothing else has it) settles the question. The earlier band of −3 to
++2 left a rare entity one suggestive finding from the top.
+
+**What the rule format gained**
+
+| name | what it does |
+|---|---|
+| `dxSoftGate(label, against, test)` | an essential criterion whose recorded absence costs points instead of excluding. Unanswered, it still leaves the case unconfirmed |
+| `condition(f)` | what the comment must make conditional ("If a persistent cytopenia is documented, …") |
+| `DX_MOOT` | an `expects` test returns it when the question does not arise. `null` would list the clause as still needed on a case that has answered it |
+| `against` as a function | the cost depends on the case, as for the megakaryocyte number in PMF |
+| `baseline` | the reference category (`noNeoplasm`), listed as soon as anything is recorded |
+| `dxBlastAtLeast`, `dxMarrowBlastAtLeast`, `dxRingsAtLeast`, `dxCellBelow` | thresholds that read a count, a range or a chip. `dxBlastAtLeast` is false only when the marrow says so: blood blasts below 20% do not exclude AML |
+
+**An exclusion reads the other entity's criteria, never its lesion.** This is the mistake that recurs: MDS-LB
+made it twice, the boundary rules once, and the cost is always a case that no rule accepts. A list that is
+not empty does not disprove it, because a rare entity at −10 may be all that is left. The check that finds it
+runs every abnormality and gene against every blood count pattern and looks for a **leader at −5 or lower**.
+
+**An entered value answers every criterion it can.** Blank rows are the normal state of the form. A platelet
+count stands in for megakaryocytes nobody described (`dxLineReduced`), a cellularity range answers a cutoff
+that both its ends clear (`dxCellBelow`), a percentage outside every age's band answers without an age, and
+the plasma cell percentage is the higher of the aspirate count and CD138. A published cutoff also stands beside
+the Core tab's age rule and is not overruled by it (`dxHypocellular`): "100 minus age" calls 8% normocellular
+at 85, which had excluded aplastic anemia. The checks that find these remove one input at a time from a
+complete case, move its age, or enter the same value another way.
+
+**"Idiopathic" waits until the marrow explains nothing.** `dxMarrowExplainsCytopenia` lists what does: a
+missing lineage, marked hypocellularity, 10% or more plasma cells unless polytypic, a diffuse or neoplastic
+lymphoid infiltrate, carcinoma, amyloid, organisms. Each of them also charges ICUS and CCUS in the registry.
+
+**Where the first suggestion changes**, all else held as described:
+
+| input | setting | changes at |
+|---|---|---|
+| marrow blasts | cytopenia, dysplasia | 5% MDS-IB1, 10% MDS-IB2, 20% AML |
+| blood blasts | marrow 3%, dysplasia | 2% MDS-IB1, 5% MDS-IB2, 20% AML |
+| ring sideroblasts | anemia, SF3B1 pending | 5% with erythroid dysplasia, 15% without: MDS-SF3B1 |
+| TP53 VAF | dysplastic cytopenia, one mutation | above 49% MDS-biTP53 |
+| monocytes | WBC 9 | 10% with dysgranulopoiesis and anemia; 12% with a CMML clone, or CBC only with anemia; 25% on an otherwise normal CBC: CMML |
+| WBC | CBC only | 50: CML, or AML with anemia and thrombocytopenia. 25 with 15% immature granulocytes: CML |
+| basophils | WBC 20, CBC only | 5% CML |
+| hemoglobin, hematocrit | with JAK2 V617F, or on a CBC alone if JAKPOT-positive (RBC > 6.45, platelets > 350 or neutrophils > 6.2) | the PV threshold for the sex: PV |
+| platelets | | 1000 on a CBC alone, 450 with ET megakaryocytes or CALR: ET. 450 with SF3B1: MDS/MPN-SF3B1-T |
+| reticulin | MPN driver, platelets ≥ 450 | MF-2 PMF |
+| cellularity | bland, severe pancytopenia, age 30 | above 50%: ICUS instead of aplastic anemia |
+| cellularity | dysplastic cytopenia, under 70 | below 30% MDS-h |
+| TET2 VAF | bland | 2% CCUS, or CHIP with normal counts |
+| marrow erythroid cells | isolated anemia, bland | below 5%, or below 7.5% with an M:E of 10:1 or more: pure red cell aplasia |
+| plasma cells | any light chain result but polytypic | 10% plasma cell neoplasm; it gains at 20% and 60% |
+
+**Calls made on judgment, worth a hematopathologist's second look.** Six numbers have no source: MF-2/3
+fibrosis at −2 against AML, the step at 20% plasma cells, −2 for CML when a resulted karyotype was not pasted,
+the prior of MDS/MPN-SF3B1-T, half the row's lower limit as a markedly reduced line, and twice the usual
+fullness for a crowded marrow with no cellularity entered.
+
+- MDS-IB, MDS-SF3B1 and MDS-biTP53 are offered conditionally with normal counts, where the box requires a
+  cytopenia. The alternative was no MDS name for 5-19% blasts.
+- One *TP53* mutation with a VAF above 49% or a complex karyotype ranks as MDS-biTP53. WHO calls it
+  presumptive, not definitive.
+- Ring sideroblasts ≥ 15% establish erythroid dysplasia by themselves; megaloblastoid change alone does not.
+- CCUS prints ICC's MDS name for multi-hit *TP53*, −7/del(7q), a complex karyotype, del(5q) or *SF3B1*.
+- *CEBPA* counts as defining when biallelic or in the bZIP region, and from 10% blasts.
+- Auer rods make MDS-IB2 at any count below 20%, and end the boundary categories.
+- An *FLT3* mutation favors AML and argues against MDS, CCUS and no neoplasm.
+
+**How it was checked.** Outside the browser, with the real rule files and only the form stubbed. The same
+checks were run on the code before and after:
+
+| check | before | after |
+|---|---|---|
+| 82 typical presentations, staged as a CBC, then aspirate, then core and stains, then genetics: an accepted diagnosis is first | 243 of 320 | 317 of 320 |
+| 768 combinations of counts, blasts and dysplasia, no genetics: led by an entity whose features are not there | 127 | 0 |
+| one input removed from each complete case that was right: no longer right | 114 of 1287 | 71 of 1584 |
+| the age of each case that was right moved to 20-88: no longer right | 13 of 654 | 8 of 828 |
+
+The expectations are their author's, so the first figure measures agreement with them and not accuracy on
+patients. The three that remain are B12 deficiency under the rule-out-MDS template, where the template prior
+carries MDS-LB. Nearly all of the 71 lost the input that decides the case (the blast count, the reticulin
+grade, the panel). The harness is not in the repo.
+
+**Diagnostic gaps, not filled.** What the app says today is in parentheses where it misleads.
+
+- *Acute leukemia*: no lineage input, so B-ALL, T-ALL, mixed phenotype and undifferentiated leukemia have no
+  rule (≥ 20% blasts is called AML at any age). Acute erythroid leukemia (with biallelic *TP53*, called
+  MDS-biTP53). BPDCN.
+- *MDS/MPN and MPN*: MDS/MPN with neutrophilia (atypical CML; called MDS-LB) and MDS/MPN-NOS; chronic
+  eosinophilic leukemia and the tyrosine kinase fusion neoplasms; systemic mastocytosis (its aggregates only
+  remove the boundary categories); JMML; post-PV and post-ET fibrosis (called PMF); accelerated and blast phase.
+- *MDS and precursors*: childhood MDS, myeloid neoplasms after cytotoxic therapy, germline predisposition,
+  VEXAS beyond a *UBA1* note, CMUS/CCMUS (called CHIP or CCUS, with a note on the card), and a clonal karyotype
+  with normal counts.
+- *Reactive and other*: B12, folate, copper and iron deficiency, leukemoid reaction, secondary erythrocytosis,
+  autoimmune and secondary fibrosis, HLH, granulomas, metastasis, amyloidosis, and treated or residual disease.
+  All of these read as "no morphologic evidence of a myeloid neoplasm" or not at all. Lymphoma is reported by
+  pattern and never named, and myeloma is not separated from smoldering disease.
+- *Inputs*: BCR::ABL1 (off screen, and the abnormality list has no t(9;22), so a proven CML cannot be
+  recorded), EPO, LDH, spleen size, prior therapy and antecedent disease (off screen, always unanswered),
+  copy-neutral LOH, proerythroblasts, flow cytometry, PNH clone, monocyte subsets, reticulocytes, serum protein
+  studies, degree of dysplasia, loss of Y. Maturation arrest is read from the marked left shift chip and not
+  from the count. Hypogranular or giant platelets on the smear and megaloblastoid change on the core are
+  recorded and read by nothing.
 
 ## Source paste history
 

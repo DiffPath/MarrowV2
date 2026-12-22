@@ -135,14 +135,15 @@ const DX_STEP_ACTIONS = [
     { pattern: /mutation|somatic|clonal marker|the clone|\bVAF\b|variant|SF3B1|TP53|NPM1|CEBPA|FLT3|RUNX1|ASXL1|UBA1|PIGA|spliceosome|myelodysplasia-related|driver gene/i,
       action: 'Targeted myeloid NGS panel' },
 
+    /* Before the blast entry, whose pattern is inside this word. */
+    { pattern: /ring sideroblast/i,
+      action: 'Iron stain on the aspirate, counting ring sideroblasts as a percentage of erythroid precursors' },
+
     { pattern: /blast/i,
       action: 'Count a 500-cell aspirate and 200-cell blood differential; CD34 immunostain where the aspirate is inadequate' },
 
     { pattern: /reticulin|fibrosis|MF-\d/i,
       action: 'Reticulin stain on the core, graded on Table 2.03' },
-
-    { pattern: /ring sideroblast/i,
-      action: 'Iron stain on the aspirate, counting ring sideroblasts as a percentage of erythroid precursors' },
 
     /* `dysgranulopoiesis` is the one criterion in the table that says dysplasia
        without using the word, and it is an `excludes` on an AML rule — so
@@ -402,7 +403,7 @@ function dxWorkupCellHTML(result, f) {
        It is pushed first anyway so that on the rules where it is NOT among the
        gates the study still appears. */
     const d = result.rule.definedBy;
-    if (d && !dxDefiningConfirmed(result.rule, f)) push(dxStepAction(d.phrase), false);
+    if (d && !dxDefiningConfirmed(result.rule, f)) push(dxStepAction(dxTextFor(d.phrase, f)), false);
 
     dxStepGroups(outstanding.filter(function (o) { return o.kind !== 'expects'; }))
         .forEach(function (g) { push(g.action, false); });
@@ -426,7 +427,8 @@ function dxWorkupCellHTML(result, f) {
 function dxNameCellHTML(result, f, index) {
     const d = result.rule.definedBy;
     const conditional = d && !dxDefiningConfirmed(result.rule, f)
-        ? `<span class="dxRowNote">Conditional until ${d.study} studies demonstrate ${d.phrase}.</span>`
+        ? `<span class="dxRowNote">Conditional until ${dxTextFor(d.study, f)} studies demonstrate ` +
+          `${dxTextFor(d.phrase, f)}.</span>`
         : '';
     const icc = result.icc && result.icc !== result.who
         ? `<span class="dxRowIcc">ICC 2022: ${result.icc}</span>` : '';

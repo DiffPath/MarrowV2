@@ -99,6 +99,62 @@ function dxMpnUClonality(f) {
     return dxAnyOf([f.drivers.anyDriver, f.genetics.anySomatic, cytogeneticClone]);
 }
 
+/* NO DRIVER AND NO OTHER CLONE, as evidence against ET and both stages of PMF alike. By
+   the chapters' own figures the three drivers account for 80-100% of ET and 90-100% of PMF,
+   and a reactive marrow has none of them. Only ET was charged, so a thrombocytosis with a
+   negative panel ranked prefibrotic PMF above ET, which is four times as common. PMF can still
+   be diagnosed this way ("absence of reactive bone marrow fibrosis"), so it is a weight. */
+const DX_MPN_NO_CLONE_POINTS = -4;
+
+function dxMpnNoClone(f) { return dxNot(dxMpnUClonality(f)); }
+
+/* Whether the megakaryocytes look like an MPN's at all, in either pattern. Which pattern is
+   the poorly reproducible half of the question; whether there is one is not. */
+function dxMpnMegAtypia(f) {
+    const m = f.megakaryocytes;
+    if (m.etLike === true || m.pmfLike === true) return true;
+    return m.etLike === false && m.pmfLike === false ? false : null;
+}
+
+/* MAJOR CRITERION 1 OF BOTH STAGES, ASKED AND NOT ENFORCED. It was a hard gate on the PMF
+   pattern, against this section's own rule that megakaryocyte morphology may only score, so a
+   fibrotic marrow with a CALR mutation and megakaryocytes described in ET's words had PMF
+   removed from the list and CHIP at the head of it. The PMF pattern keeps its points below
+   and prefibrotic PMF is charged for the ET one; what costs either stage most of its rank is
+   megakaryocytes with neither, which is what the secondary fibroses show.
+
+   PROLIFERATION IS THE OTHER HALF OF THE SAME CRITERION, AND NEITHER STAGE READ IT: "the
+   megakaryocytes are increased in number" (docs/who/mpn-pmf.md, of both). The atypia carried
+   the whole charge, so megakaryocytes that were increased and unremarkable cost as much as
+   megakaryocytes that were neither, and a JAK2-mutated marrow with MF-2 fibrosis tied with
+   MDS with low blasts. Prefibrotic PMF is charged for the number exactly as ET is, because it
+   does not separate the two; the overt stage has no such partner and is also paid for it.
+
+   THE TWO CHARGES DO NOT ADD UP IN FULL. A reader who has missed the atypia will often have
+   missed the increase with it, so a marrow with neither costs one point more than the atypia
+   alone, and not both. */
+const dxPmfSoftMegakaryocytes = dxSoftGate('megakaryocytic atypia (major criterion 1)', -4, dxMpnMegAtypia);
+function dxPmfMegakaryocyteNumber(points, against) {
+    return ['increased megakaryocytes (major criterion 1)', points,
+        function (f) { return dxMpnMegAtypia(f) === false ? -1 : against; },
+        function (f) { return f.megakaryocytes.increased; }];
+}
+
+/* WHAT THE NAME OF EITHER STAGE ASSERTS AND THE CASE HAS NOT SHOWN, for the conditional
+   sentence. The stage is the reticulin grade, and a driver mutation can put the entity first
+   before anyone has stained for it. The other is the criterion above, now that megakaryocytes
+   read without atypia no longer take the entity off the list. */
+function dxPmfCondition(stage, stageText) {
+    return function (f) {
+        return [
+            stage[1](f) === true ? '' : stageText,
+            dxMpnMegAtypia(f) !== false ? ''
+                : (f.megakaryocytes.increased === true ? 'megakaryocytic atypia is present on review'
+                    : 'megakaryocytic proliferation and atypia are present on review')
+        ].filter(Boolean).join(' and ');
+    };
+}
+
 /* PMF's minor criteria. THE TWO BOXES DO NOT CARRY THE SAME LIST, and the code
    had the difference backwards: it passed `includeLeuko` true for BOTH stages on
    the belief that "WHO-HAEM5 additionally lists it for the prefibrotic stage".
@@ -120,6 +176,13 @@ function dxPmfMinors(f) {
     ];
 }
 
+/* "There is no significant dysplasia in erythroid or granulocytic precursors at the time of
+   initial diagnosis" (docs/who/mpn-pmf.md, overt stage; the prefibrotic paragraph says the
+   same). ET and PV carry this clause over all three lineages. */
+const dxPmfNoDysplasia = ['no dysplasia in the erythroid or granulocytic lineage', 0, -3, function (f) {
+    return dxNot(dxAnyOf([f.dysplasia.erythroid.atLeast10, f.dysplasia.myeloid.atLeast10]));
+}];
+
 function dxPmfMinorAny(f, includeLeuko) {
     const values = dxPmfMinors(f).map(function (m) { return m[1]; });
     if (includeLeuko) values.push(f.leukoerythroblastosis);
@@ -139,13 +202,13 @@ function dxPmfMinorsMet(f, includeLeuko) {
    accelerated phase. So the findings are identical and only the name moves, which
    is exactly the case dxDiagnosisLine exists to print both halves of. */
 function dxCmlBlastPhase(f) {
-    return dxAnyOf([dxAtLeast(f.blasts.marrow, DX_BLAST_AML), dxAtLeast(f.blasts.blood, DX_BLAST_AML)]);
+    return dxBlastAtLeast(f, DX_BLAST_AML);
 }
 
+/* 10% up to but not including 20: a count of 19.4% was in neither phase. */
 function dxCmlAccelerated(f) {
     return dxAnyOf([
-        dxBetween(f.blasts.marrow, 10, 19),
-        dxBetween(f.blasts.blood, 10, 19),
+        dxAllOf([dxBlastAtLeast(f, DX_BLAST_ICC), dxNot(dxBlastAtLeast(f, DX_BLAST_AML))]),
         dxAtLeast(f.counts.basophilPct, 20)
     ]);
 }
@@ -181,6 +244,19 @@ function dxPvSustainedErythrocytosis(f) {
     if (f.clinical.sex === 'male') return asMale;
     if (f.clinical.sex === 'female') return asFemale;
     return asMale === asFemale ? asMale : null;
+}
+
+/* THE JAKPOT RULE: which erythrocytosis is likely to carry a JAK2 mutation, from the CBC.
+
+   Chin-Yee, J Gen Intern Med 2023;38:1828: 901 patients referred for a raised
+   hemoglobin. Of those meeting none of the three (red cells > 6.45, platelets > 350,
+   neutrophils > 6.2), 1.2% carried a JAK2 mutation in the derivation cohort and nobody
+   did in the validation cohort. The rule would have spared over half of the tests, so
+   about half of the unmutated meet one of the three: meeting it is weak evidence and
+   meeting none of it is strong. */
+function dxJakpot(f) {
+    const over = function (value, limit) { return value === null ? null : value > limit; };
+    return dxAnyOf([over(f.counts.rbc, 6.45), over(f.counts.plt, 350), over(f.counts.anc, 6.2)]);
 }
 
 /* Major criterion 2, with footnote b applied. Returns NULL rather than TRUE when
@@ -236,6 +312,8 @@ function dxMpnMarrowSentence(f, features) {
     if (f.blasts.marrow !== null) {
         items.push(dxBelow(f.blasts.marrow, 5) === true ? 'no increase in blasts'
             : `${dxPct(f.blasts.marrow)}% blasts${dxBlastBasis(f)}`);
+    } else if (f.blasts.marrowBand) {
+        items.push(dxMarrowBlastAtLeast(f, 5) ? 'increased blasts' : 'no increase in blasts');
     }
     const cell = f.cellularity.hyperForAge === true ? 'hypercellular for age'
         : (f.cellularity.hypoForAge === true ? 'hypocellular for age'
@@ -268,6 +346,9 @@ function dxMpnMegakaryocytes(f, phrase) {
     return f.megakaryocytes.increased === true ? `increased numbers of ${phrase}` : phrase;
 }
 function dxMpnNamed(f, key) { return f.megakaryocytes.named.indexOf(key) !== -1; }
+
+const DX_SECONDARY_FIBROSIS = 'secondary causes of fibrosis (metastatic carcinoma, hairy cell ' +
+    'leukemia and other lymphomas, autoimmune myelofibrosis, infection) should be excluded.';
 
 /* MF grade as the reader writes it; a straddling option stays a range. */
 function dxMpnFibrosis(f) {
@@ -350,6 +431,7 @@ function dxMpnComment(kind, f, ctx) {
             dxMpnMegakaryocytes(f, atypia),
             dxMpnFibrosis(f)
         ]));
+        if (dxMpnMegAtypia(f) === false) parts.push('No megakaryocytic atypia is identified.');
     }
 
     const who = rule.whoFor ? rule.whoFor(f) : rule.who;
@@ -391,32 +473,22 @@ dxRules.push(
            A single number would be wrong at both ends: it would offer CML too
            readily in a child and too grudgingly in the eighth decade.
 
-           THIS SAT AT +2 — THE TOP OF THE BAND — AND IT WAS THE WORKED EXAMPLE OF
-           THE WRONG DENOMINATOR. The reasoning was "at 1-2 per 100 000 this is the
-           commonest entity anywhere in this table", reached by comparing a general-
-           population incidence against the MDS rules' shares OF MDS and against the
-           boundary rules' nothing-at-all. 1-2 per 100 000 is not common: MDS as a
-           family is commoner, and among marrows actually sent for this question the
-           clonal and idiopathic cytopenias are commoner still. Read on the one
-           denominator DX_PRIOR_BAND now names, CML is an ordinary member of a
-           family that sits at 0 — below MDS-LB, MDS-IB and MDS-SF3B1, level with
-           polycythemia vera and essential thrombocythemia, whose incidences it
-           matches almost exactly.
+           Against MDS's 4.2 per 100 000, 1-2 is about a third as common, which puts
+           it at -2 beside polycythemia vera and essential thrombocythemia, whose
+           incidences it matches almost exactly. It once sat at +2, the top of the
+           band, from comparing a population incidence against shares of MDS.
 
-           The age tier survives the correction because it is a statement WITHIN the
-           entity and so is denominator-free: CML really is thirty times rarer in a
-           child, and no rescaling of the table changes that.
+           Three points further back under 20 rather than five: a marrow taken in a
+           child is itself uncommon, so part of the thirty-fold cancels.
 
            f.age comes from a DOB line in the pasted CBC, so it is null on most
            cases; the untiered value is the overall figure, which is the right thing
            to assume when nobody has said. */
         prior: function (f) {
-            if (f.age === null) return 0;
-            if (f.age < 20) return -2;        // < 0.1 per 100 000 in children
-            return 0;
+            return f.age !== null && f.age < 20 ? -5 : -2;    // < 0.1 per 100 000 in children
         },
-        priorReason: 'CML is an ordinary member of the MPN family, which sits below MDS in ' +
-            'marrow practice; rare under 20',
+        priorReason: 'CML incidence is 1-2 per 100 000 person-years, about a third of MDS; ' +
+            'rare under 20',
         /* THE ONLY MPN IN THE TABLE THAT IS GENETICALLY DEFINED, and its own name
            says so. Basophilia and splenomegaly point at it and never make it; the
            fusion does. The other six rules deliberately declare nothing here —
@@ -476,8 +548,9 @@ dxRules.push(
                top of every infected marrow. What does discriminate is the MAGNITUDE
                (the wbcMagnitude ladder, >= 25 upward, median ~80) and the immature
                population (immatureGranIncreased), both in the registry. The
-               `against` stays: a normal count really is against. */
-            ['peripheral blood neutrophilic leukocytosis', 0, -3, function (f) {
+               `against` stays, and is -5: the chapter's range starts at a white
+               count of 12. */
+            ['peripheral blood neutrophilic leukocytosis', 0, -5, function (f) {
                 return dxAllOf([f.counts.leukocytosis, f.counts.neutrophilia]);
             }],
             ['granulocytic dysplasia absent', 0, -3, function (f) {
@@ -505,6 +578,35 @@ dxRules.push(
                excludes it outright. At +4 it was worth three soft morphologic
                findings on a competitor, which is not what "defined by" means. */
             ['BCR::ABL1 is the defining abnormality', 8, function (f) { return f.drivers.bcrAbl; }],
+            /* A KARYOTYPE WITHOUT IT IS NEARLY AS TELLING. The t(9;22) or a variant of it is seen
+               in all but about 1% of CML (docs/who/mpn-cml.md), and this rule read a normal
+               karyotype as nothing at all. Not an exclusion, because the cryptic fusion is what
+               FISH and RT-PCR are for.
+
+               A KARYOTYPE MARKED RESULTED AND NOT PASTED IS CHARGED LESS. The abnormality list
+               has no t(9;22), so that may be a CML with nowhere to record it; at the full
+               charge one with a white count of 90 only tied with prefibrotic PMF. The -2 is a
+               judgment. */
+            ['a karyotype without the t(9;22)', -5, function (f) {
+                return f.genetics.karyotypeText ? dxNot(dxPhiladelphia(f)) : null;
+            }],
+            ['a karyotype has resulted and no t(9;22) is recorded', -2, function (f) {
+                return f.genetics.karyotypeText ? null : dxNot(dxPhiladelphia(f));
+            }],
+            /* NEITHER COUNT RAISED. The chapter's one presentation without a leukocytosis has a
+               marked thrombocytosis, and cases with neither are "extremely rare": 31 from the
+               pathology group that collected them (Rivera, Mod Pathol 2024;37:100406). With only
+               the leukocytosis charged, CML led marrows with 7% blasts and a normal blood count,
+               because MDS is charged for the missing cytopenia and nothing else fit. */
+            ['neither leukocytosis nor thrombocytosis', -3, function (f) {
+                return dxAllOf([dxNot(f.counts.leukocytosis), dxNot(f.counts.thrombocytosis)]);
+            }],
+            /* A MODEST LEUKOCYTOSIS IS THE OTHER END OF THE SAME RANGE: 12 to 1000, with a
+               median of about 80. Most of the marrows with a count like this are reactive, and
+               CML was charged for it only when the count was normal. */
+            ['a white cell count below 25 x10^9/L, low for CML (median about 80)', -2, function (f) {
+                return dxAllOf([f.counts.leukocytosis, dxBelow(f.counts.wbcMyeloid, 25)]);
+            }],
             /* "Absolute basophilia and eosinophilia are COMMON" — a sentence about
                ordinary chronic-phase CML, which had no clause at all. The only
                basophil clause was the >= 20% one below, a HIGH-RISK feature: a
@@ -610,13 +712,10 @@ dxRules.push(
            is right, and which the erythrocytosis and BCR::ABL1 gates keep from ever
            mattering between PV and CML, since no marrow can be both.
 
-           THE TIER IS 0, NOT +2, and the figure did not change — the denominator
-           did. 1.57 per 100 000 places the MPN family at the middle of the band
-           under DX_PRIOR_BAND, below the myelodysplastic neoplasms and well below
-           the boundary outcomes; the number quoted here is the derivation of that
-           placement and not a tier in its own right. */
-        prior: 0,
-        priorReason: 'PV incidence is 1.57 per 100 000 person-years (SEER) — the MPN family baseline',
+           1.57 against MDS's 4.2 is a little over a third as common: -2 on
+           DX_PRIOR_BAND, whose note says how an incidence becomes a tier. */
+        prior: -2,
+        priorReason: 'PV incidence is 1.57 per 100 000 person-years, about a third of MDS',
         /* THE PATH STRUCTURE WAS WRONG, and reading the box is what showed it.
 
            "The diagnosis requires either all three major criteria or the first two
@@ -686,6 +785,18 @@ dxRules.push(
                evidence and a normal one is weak evidence against. */
             ['subnormal serum erythropoietin', 3, -1,
                 function (f) { return f.clinical.epoSubnormal; }],
+            /* +4 when found, not the pathognomonic +8: three MPN rules read JAK2. Its
+               ABSENCE used to cost nothing, so a resulted-negative panel left an
+               erythrocytosis reading as PV. Exon 12 mutations account for "almost all
+               cases lacking JAK2 p.V617F" (docs/who/mpn-pv.md), so a panel negative for
+               both leaves next to no PV: "If comprehensive JAK2 testing remains
+               negative, secondary causes of erythrocytosis should be systematically
+               investigated, rather than assuming a diagnosis of PV" (Georgiou, Ther Adv
+               Hematol 2026;17:20406207261495790). Not a gate, because the criteria accept
+               a JAK2-negative case on a subnormal erythropoietin. */
+            ['JAK2 mutation (V617F or exon 12)', 4, -5,
+                function (f) { return f.drivers.jak2; }],
+            ['red cells >6.45, platelets >350 or neutrophils >6.2 (JAKPOT)', 1, -3, dxJakpot],
             /* "Granulocytic cells show a normal pattern of maturation, and blasts are
                not increased." An absence, so `for` is 0 — the field polycythemia vera
                competes in is largely non-dysplastic — and the whole weight is on the
@@ -697,15 +808,8 @@ dxRules.push(
             ['BCR::ABL1 detected', function (f) { return f.drivers.bcrAbl; }]
         ],
         supports: [
-            /* The "~98%" is NOT in the pasted chapter and has been dropped from the
-               label. What the chapter says is "Other mutations in exon 12 of JAK2 …
-               have been reported in almost all cases lacking JAK2 p.V617F" — which
-               supports the exon-12 clause below, not a headline sensitivity figure.
-               +4 and not the pathognomonic +8: three MPN rules read JAK2. */
-            ['JAK2 mutation (V617F or exon 12)', 4,
-                function (f) { return f.drivers.jak2; }],
-            /* Erythropoietin has moved to `expects` above, merged with its own
-               negative half. The panmyelosis clause likewise. */
+            /* The JAK2 mutation and the erythropoietin are in `expects` above, each merged
+               with its own negative half. The panmyelosis clause likewise. */
             /* "Bone marrow smears show a prominent erythroid proliferation with
                either a normal or a reduced myeloid-to-erythroid ratio", and
                "Histological sections usually show a hypercellular bone marrow with
@@ -747,18 +851,12 @@ dxRules.push(
                PV from ET, the erythrocytosis does. */
             ['pleomorphic megakaryocytes with hypersegmented staghorn nuclei', 1,
                 function (f) { return f.megakaryocytes.etLike; }],
-            /* "Leukocytosis (usually neutrophilia) and/or thrombocytosis are
-               variably present at baseline" — variably, so a point apiece and no
-               more; their absence says nothing.
-
-               SPLIT, BECAUSE ONE DISJUNCTION PAID THE SAME POINT FOR ONE FINDING AS
-               FOR TWO, and it discarded the chapter's own qualifier. "Leukocytosis
-               (USUALLY NEUTROPHILIA)" is a statement about which leukocytosis, and
-               the app records the distinction. A neutrophilic leukocytosis together
-               with a thrombocytosis is a materially different case from either
-               alone, and the old clause could not say so. */
-            ['neutrophilia', 1, function (f) { return f.counts.neutrophilia; }],
-            ['thrombocytosis', 1, function (f) { return f.counts.thrombocytosis; }],
+            /* "Leukocytosis (usually neutrophilia) and/or thrombocytosis are variably
+               present at baseline." The neutrophils are priced by the JAKPOT clause above,
+               at a published cutoff. So is a platelet count of 351; one that also meets ET's
+               threshold is worth two more, because a raised hemoglobin from smoking,
+               hypoxia or testosterone does not bring a thrombocytosis with it. */
+            ['thrombocytosis', 2, function (f) { return f.counts.thrombocytosis; }],
             /* "Neutrophilia with some left shift" is no longer scored: it is as true
                of every reactive marrow as of PV, and a clause firing on one
                metamyelocyte was keeping PV on screen for cases with no blood count
@@ -792,16 +890,13 @@ dxRules.push(
            CI: 1.52-1.57) per 100 000 person-years" — statistically indistinguishable
            from PV's 1.57, so the two sit at the same baseline, as they should.
 
-           A HAZARD WORTH NAMING: prefibrotic PMF carries no prior at all, because
-           its chapter has not been pasted. So this number does not currently mean
-           "ET is commoner than prefibrotic PMF" — it means ET has been read and
-           prefibrotic PMF has not. It is true that ET is the commoner of the two,
-           but revisit this pair when the PMF chapter lands rather than treating the
-           gap as evidence. dxUnresolvedPair() is unaffected either way: it compares
-           the prior-free subtotal precisely so a prevalence figure can never settle
-           the one comparison the engine refuses to settle. */
-        prior: 0,
-        priorReason: 'ET incidence is 1.55 per 100 000 person-years (SEER) — the MPN family baseline',
+           IT IS TWO POINTS AHEAD OF PREFIBROTIC PMF, and that is now a comparison of
+           two chapters: 1.55 against 30-50% of all PMF, which is about a quarter as
+           common. dxUnresolvedPair() is unaffected: it compares the prior-free
+           subtotal precisely so a prevalence figure can never settle the one
+           comparison the engine refuses to settle. */
+        prior: -2,
+        priorReason: 'ET incidence is 1.55 per 100 000 person-years, about a third of MDS',
         requires: [
             ['platelets >=450 x10^9/L', function (f) { return f.counts.thrombocytosis; }],
             dxMpn.noBcrAbl,
@@ -877,11 +972,8 @@ dxRules.push(
                means no driver AND no clonal marker AND no abnormal karyotype at once,
                which is the case that was reaching `supported` as confident ET before
                this clause existed. */
-            ['JAK2, CALR or MPL mutation, or in its absence a clonal marker', 0, -4, function (f) {
-                const cyto = f.genetics.abnormalities.length ? true
-                    : (f.genetics.karyotypeStatus === 'resulted' ? false : null);
-                return dxAnyOf([f.drivers.anyDriver, f.genetics.anySomatic, cyto]);
-            }],
+            ['JAK2, CALR or MPL mutation, or in its absence a clonal marker', 0, DX_MPN_NO_CLONE_POINTS,
+                dxMpnUClonality],
             /* `for` 0: an absence, and the field essential thrombocythemia is ranked
                against is mostly non-dysplastic, so meeting this separates nothing.
                The weight is all on the `against` side, where dysplasia genuinely
@@ -911,11 +1003,7 @@ dxRules.push(
                prefibrotic PMF stays the score-only call the section header
                requires, and this clause is met. */
             ['enlarged or atypical megakaryocytes (reactive ones are normal-sized and lack atypia)', 0, -2,
-                function (f) {
-                    const m = f.megakaryocytes;
-                    if (m.etLike === true || m.pmfLike === true) return true;
-                    return m.etLike === false && m.pmfLike === false ? false : null;
-                }]
+                dxMpnMegAtypia]
         ],
         excludes: [
             ['reticulin fibrosis MF-2 or MF-3', function (f) { return dxBandAtLeast(f.fibrosis.grade, 2); }],
@@ -945,7 +1033,10 @@ dxRules.push(
                differential diagnostic possibilities." Normocellular means neither
                end, and the definition already says so — "in a normocellular bone
                marrow". */
-            ['normocellular for age', 2, function (f) {
+            /* +1, and it was +2: "typically normal for age" is as true of the reactive
+               marrow this is most often confused with. Against prefibrotic PMF the
+               finding is worth three, because that rule is charged for it too. */
+            ['normocellular for age', 1, function (f) {
                 return dxAllOf([dxNot(f.cellularity.hyperForAge), dxNot(f.cellularity.hypoForAge)]);
             }],
             /* MAJOR CRITERION 2's SECOND HALF: "no significant increase or left
@@ -970,14 +1061,8 @@ dxRules.push(
                against prefibrotic PMF's mirrored +1 for type 1 already encodes. */
             ['CALR type 2, which favors ET over primary myelofibrosis', 1,
                 function (f) { return f.drivers.calrType2; }],
-            /* "Dysplastic changes should not be present in any lineage, and BLASTS
-               ARE NOT INCREASED." Not an exclusion: ET has an accelerated phase at
-               10-19% blasts and a blast phase at >=20%, so increased blasts in a
-               known ET are a phase, not a contradiction. In a marrow being worked up
-               for the FIRST time they argue elsewhere, and that is what this is. */
-            ['blasts increased (chronic-phase ET has none)', -3, function (f) {
-                return dxAnyOf([dxAtLeast(f.blasts.marrow, 10), dxAtLeast(f.blasts.blood, 10)]);
-            }],
+            /* The blast count was a clause here and on no other MPN. It is in the registry
+               now (blasts5to9, blasts10, blasts20), weighted alike across the family. */
             /* THE FOUR THAT ARGUE FOR PREFIBROTIC PMF INSTEAD. Each is a published
                discriminator in that specific comparison and each is worth only -2,
                because none of them individually settles it — the best published
@@ -1018,16 +1103,40 @@ dxRules.push(
         id: 'prePmf',
         family: 'mpn',
         comment: function (f, ctx) { return dxMpnComment('prePmf', f, ctx); },
+        condition: dxPmfCondition(dxMpn.notFibrotic, 'reticulin fibrosis is MF-0 or MF-1'),
         who: 'Primary myelofibrosis, prefibrotic/early stage',
         icc: null,
+        /* "Data on the incidence of pre-PMF are limited, but some reports suggest that
+           it accounts for 30-50% of all PMF cases" (docs/who/mpn-pmf.md). */
+        prior: -4,
+        priorReason: 'prefibrotic PMF is 30-50% of PMF, about a quarter as common as ET',
         requires: [
-            ['megakaryocytic proliferation and atypia', function (f) { return f.megakaryocytes.pmfLike; }],
+            dxPmfSoftMegakaryocytes.asked,
             dxMpn.notFibrotic,
             dxMpn.noBcrAbl,
             ['a driver mutation, another clonal marker, or no reactive cause of fibrosis',
                 dxPmfClonality],
             /* FOUR MINORS AT THIS STAGE, not five — see dxPmfMinors. */
             ['at least one minor criterion', function (f) { return dxPmfMinorAny(f, false); }]
+        ],
+        /* WHAT THE CHAPTER SAYS IT LOOKS LIKE, in the negative, and the rule had none of it.
+           Its gates are the megakaryocytes, the reticulin, two genetic studies and a minor
+           criterion that can never be refused (nobody records a spleen or an LDH), so a
+           marrow whose megakaryocytes nobody had described charged it nothing while every
+           rule that read the counts was being marked down, and it led normal blood counts.
+
+           "The peripheral blood smear usually shows thrombocytosis and/or leukocytosis",
+           and "there is no increase in blasts or overt dysplasia" (docs/who/mpn-pmf.md).
+           The blasts are in the registry. The dysplasia is asked of the two lineages the
+           fibrotic stage's paragraph names, because the megakaryocytes ARE atypical here
+           and the form records that atypia on the dysplasia rows. */
+        expects: [
+            ['thrombocytosis or leukocytosis', 0, -3, function (f) {
+                return dxAnyOf([f.counts.thrombocytosis, f.counts.leukocytosis]);
+            }],
+            dxPmfNoDysplasia,
+            dxPmfSoftMegakaryocytes.expected,
+            dxPmfMegakaryocyteNumber(0, -4)
         ],
         supports: [
             ['a myeloproliferative driver mutation', 4, function (f) { return f.drivers.anyDriver; }],
@@ -1069,12 +1178,14 @@ dxRules.push(
                difference it was meant to carry is a few years, not a threshold. */
             /* The other half of the chapter sentence quoted above: "hypercellular
                (unlike most cases of essential thrombocythaemia)". A normocellular
-               marrow is the ET picture and argues against this stage. */
-            ['normocellular for age (prefibrotic PMF is hypercellular)', -2, function (f) {
-                if (f.cellularity.hyperForAge === true || f.cellularity.hypoForAge === true) return false;
-                return f.cellularity.hyperForAge === false && f.cellularity.hypoForAge === false ? true : null;
+               marrow is the ET picture and argues against this stage, and a hypocellular
+               one more. */
+            ['not hypercellular for age (prefibrotic PMF is hypercellular)', -2, function (f) {
+                return dxNot(f.cellularity.hyperForAge);
             }],
-            ['ET megakaryocyte pattern argues against', -2, function (f) { return f.megakaryocytes.etLike; }]
+            ['hypocellular for age', -1, function (f) { return f.cellularity.hypoForAge; }],
+            ['ET megakaryocyte pattern argues against', -2, function (f) { return f.megakaryocytes.etLike; }],
+            ['no driver mutation and no other clonal marker', DX_MPN_NO_CLONE_POINTS, dxMpnNoClone]
         ],
         /* THE DIVERGENCE NOTE THAT WAS HERE HAS BEEN DELETED, not reworded. It
            said leukoerythroblastosis is a minor criterion for prefibrotic PMF in
@@ -1100,10 +1211,15 @@ dxRules.push(
         id: 'pmf',
         family: 'mpn',
         comment: function (f, ctx) { return dxMpnComment('pmf', f, ctx); },
+        condition: dxPmfCondition(dxMpn.fibrotic, 'reticulin fibrosis is MF-2 or MF-3'),
         who: 'Primary myelofibrosis, overt fibrotic stage',
         icc: null,
+        /* "The estimated incidence of fibrotic PMF is 0.44-1.5 cases per 100 000
+           person-years" (docs/who/mpn-pmf.md). */
+        prior: -3,
+        priorReason: 'fibrotic PMF incidence is 0.44-1.5 per 100 000 person-years',
         requires: [
-            ['megakaryocytic proliferation and atypia', function (f) { return f.megakaryocytes.pmfLike; }],
+            dxPmfSoftMegakaryocytes.asked,
             dxMpn.fibrotic,
             dxMpn.noBcrAbl,
             ['a driver mutation, another clonal marker, or no reactive cause of fibrosis',
@@ -1112,15 +1228,41 @@ dxRules.push(
                it belongs to overt disease in both classifications. */
             ['at least one minor criterion', function (f) { return dxPmfMinorAny(f, true); }]
         ],
+        /* AN ENTIRELY NORMAL BLOOD COUNT IS NOT THIS STAGE'S. The minor criteria can never be
+           refused, because nobody records a spleen or an LDH, so one cost this rule nothing and
+           a JAK2 clone alone put it first. The median hemoglobin of 411 cases was 11.3 g/dL
+           (Dingli, Blood Cancer J 2025;15:72). Any abnormal count will do, or a
+           leukoerythroblastic smear. */
+        expects: [
+            ['an abnormal hemoglobin, white cell or platelet count', 0, -2, function (f) {
+                return f.leukoerythroblastosis === true ? true
+                    : dxAnyOf([f.cytopenia.anemia, f.counts.leukocytosis, f.counts.thrombocytosis,
+                        f.cytopenia.thrombocytopenia]);
+            }],
+            dxPmfNoDysplasia,
+            dxPmfSoftMegakaryocytes.expected,
+            dxPmfMegakaryocyteNumber(1, -3)
+        ],
         supports: [
             ['reticulin and/or collagen fibrosis of grade 2 or 3', 4,
                 function (f) { return dxBandAtLeast(f.fibrosis.grade, 2); }],
             ['a myeloproliferative driver mutation', 4, function (f) { return f.drivers.anyDriver; }],
             ['megakaryocytic atypia with clustering', 3, function (f) { return f.megakaryocytes.pmfLike; }],
-            ['leukoerythroblastosis', 2, function (f) { return f.leukoerythroblastosis; }],
+            /* THE BLOOD OF THIS STAGE: "anisopoikilocytosis of red blood cells, dacrocytes
+               (teardrop forms), and leukoerythroblastosis" (docs/who/mpn-pmf.md). It is what
+               raises the question before the core is read, and it is not specific: the picture
+               was found in 19% of septic intensive care patients (Fujii, BMC Anesthesiol
+               2026;26:615), and teardrops are described in vitamin B12 deficiency and
+               autoimmune hemolysis. So together they bring this rule level with "no
+               neoplasm", and the megakaryocytes and the reticulin decide it. */
+            ['leukoerythroblastosis', 3, function (f) { return f.leukoerythroblastosis; }],
+            ['teardrop red cells', 2, function (f) { return f.bloodSmear.teardrops; }],
             ['palpable splenomegaly', 2, function (f) { return f.clinical.splenomegaly; }],
             ['LDH above the reference range', 2, function (f) { return f.clinical.ldhElevated; }],
-            ['anemia', 1, function (f) { return f.cytopenia.anemia; }],
+            /* ANEMIA IS NOT SCORED, for the reason it is not on prefibrotic PMF: it is a
+               minor criterion and the commonest finding in the field. Its point had this
+               rule leading anemic marrows on which no reticulin stain had been graded. The
+               other MPN are charged for it in the registry, which is where it separates. */
             /* TRIPLE-NEGATIVE MEANS OPPOSITE THINGS IN THE TWO DISEASES and must
                not be scored as one fact: it is ~10-12% of ET and prognostically
                neutral-to-favorable there, but only ~5-15% of PMF and markedly
@@ -1129,13 +1271,13 @@ dxRules.push(
                leukemia, autoimmune myelofibrosis — are collectively commoner than
                triple-negative PMF, so this argues against rather than for. */
             ['no driver mutation identified; consider secondary causes of fibrosis', -2,
-                function (f) { return f.drivers.tripleNegative; }]
+                function (f) { return f.drivers.tripleNegative; }],
+            // The other half of the charge, spared where another clone meets the criterion.
+            ['no other clonal marker', DX_MPN_NO_CLONE_POINTS + 2, dxMpnNoClone]
         ],
         caution: function (f) {
             if (f.drivers.tripleNegative !== true) return '';
-            return 'No driver mutation is identified; secondary causes of fibrosis (metastatic ' +
-                'carcinoma, hairy cell leukemia and other lymphomas, autoimmune myelofibrosis, ' +
-                'infection) should be excluded.';
+            return 'No driver mutation is identified; ' + DX_SECONDARY_FIBROSIS;
         }
     },
     {
@@ -1143,6 +1285,11 @@ dxRules.push(
         family: 'mpn',
         who: 'Chronic neutrophilic leukemia',
         icc: null,
+        /* "An overall incidence of 0.1 cases per 1 million person-years in the USA"
+           (docs/who/mpn-cnl.md): the rarest entity in the table, competing with the
+           leukemoid reaction, which is among the commonest reasons for its count. */
+        prior: -8,
+        priorReason: 'CNL incidence is 0.1 per million person-years; a leukemoid reaction is far commoner',
         requires: [
             ['leukocytosis at the classification threshold', function (f) {
                 return dxAnyOf([
@@ -1160,11 +1307,30 @@ dxRules.push(
                proliferative CMML and in atypical CML — so the two findings that
                separate those from CNL stay categorical and outrank it. */
             ['monocytosis meeting CMML criteria', function (f) { return f.counts.monocytosis; }],
-            ['dysgranulopoiesis', function (f) { return f.dysplasia.myeloid.atLeast10; }]
+            ['dysgranulopoiesis', function (f) { return f.dysplasia.myeloid.atLeast10; }],
+            /* The same essential criterion: "neutrophil precursors (promyelocytes,
+               myelocytes, and metamyelocytes) constitute < 10% of the WBCs". */
+            ['neutrophil precursors >=10% of leukocytes', function (f) {
+                return f.immatureGranulocytes.increased;
+            }]
+        ],
+        /* "The bone marrow is uniformly hypercellular", and essential criterion 2 opens with
+           it. Soft, so that a cellularity read off a poor core does not remove a case with
+           the mutation. */
+        expects: [
+            ['hypercellular for age', 0, -3, function (f) { return f.cellularity.hyperForAge; }]
         ],
         supports: [
-            ['activating CSF3R mutation (T618I in ~83% of CNL)', 4, function (f) { return f.drivers.csf3rT618I; }],
-            ['CSF3R mutation', 2, function (f) { return f.drivers.csf3r; }],
+            /* PATHOGNOMONIC ONCE THE GATES HAVE PASSED. They leave a neutrophilia of 25 or
+               more (13 with this mutation) without monocytosis, dysplasia or a left shift,
+               which is the entity; T618I elsewhere is in CMML and MDS/MPN with neutrophilia,
+               and both have left. It was +4 against a prior of -8, so a confirmed CNL
+               ranked level with "no neoplasm". Another CSF3R change is worth half: the box
+               accepts "another activating" one, and the panel does not say it activates. */
+            ['CSF3R T618I', 8, function (f) { return f.drivers.csf3rT618I; }],
+            ['CSF3R mutation other than T618I', 4, function (f) {
+                return dxAllOf([f.drivers.csf3r, dxNot(f.drivers.csf3rT618I)]);
+            }],
             ['palpable splenomegaly', 1, function (f) { return f.clinical.splenomegaly; }]
         ],
         diverges: function (f) { return dxCnlIccOnly(f) === true; },
@@ -1187,6 +1353,9 @@ dxRules.push(
            older word, not ICC. */
         who: 'Myeloproliferative neoplasm, not otherwise specified (MPN-NOS)',
         icc: 'MPN, unclassifiable (MPN-U)',
+        /* "Limits the frequency to <= 5% of all cases of MPN" (docs/who/mpn-nos.md). */
+        prior: -5,
+        priorReason: 'MPN-NOS is 5% or less of MPN when the work-up is complete',
         requires: [
             ['a JAK2, CALR or MPL mutation, or another clonal marker', dxMpnUClonality],
             dxMpn.noBcrAbl

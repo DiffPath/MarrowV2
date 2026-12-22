@@ -85,6 +85,17 @@ function dxLymphoidNeoplasticFeature(f) {
         l.cyclinD1, l.tdt, l.cytology.atypical, l.neoplasticAsserted]);
 }
 
+/* AN INFILTRATE THAT CAN ACCOUNT FOR A CYTOPENIA: a diffuse one, a population the
+   immunostains call neoplastic, or, where only the aspirate was read, lymphocytes raised in
+   the marrow and the blood together (raised in the marrow alone is what an aplastic one looks
+   like). Focal aggregates are common in marrows with a normal blood count and explain nothing.
+   ICUS led the myeloid list on a pancytopenic marrow replaced by B cells. */
+function dxLymphoidExplains(f) {
+    const l = f.lymphoid;
+    return dxAnyOf([l.diffuse, l.cd20Diffuse, l.neoplasticAsserted, l.tdt,
+        dxAllOf([f.counts.lymphocytosis, f.lineages.lymphocytes.increased])]);
+}
+
 /* The architecture, as a reader would write it. Built from the descriptor keys
    themselves so the comment and the criteria cannot describe different marrows. */
 const DX_LYMPHOID_PATTERN_WORDS = {

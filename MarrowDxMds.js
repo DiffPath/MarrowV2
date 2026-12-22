@@ -3,7 +3,7 @@
 
    Split out of the single MarrowDx.js; see MarrowDxKernel.js for the file
    header, the point ladder and the three-valued contract every rule here
-   depends on. Loads first of the five family files.
+   depends on. Loads first of the family files.
    ========================================================================= */
 
 /* THE PRECEDENCE RULE, and the source states it in as many words: MDS with
@@ -29,6 +29,19 @@
    the asymmetry is the rule, not an omission. */
 const dxExcludeBiTp53 = ['biallelic (multi-hit) TP53 inactivation supersedes this category',
     function (f) { return f.genetics.tp53MultiHit; }];
+
+/* THE FAMILY'S AGE TIER, on every MDS prior. "< 10% are younger than 50 years of
+   age. The incidence of MDS is very low in people aged < 40 years (0.1 cases per
+   100 000 person-years)" (docs/who/mds-introduction.md), against 4.2 overall. That
+   is forty times rarer; fewer marrows are taken under 40 as well, which gives part
+   of it back, so three points and not five. With no age in the paste the overall
+   figure stands. */
+function dxMdsPrior(base) {
+    return function (f) {
+        const young = f.age === null ? 0 : (f.age < 40 ? 3 : (f.age < 50 ? 1 : 0));
+        return Math.max(DX_PRIOR_BAND[0], base - young);
+    };
+}
 
 /* ---------------------------------------------------------------------------
    Does the entity that would supersede MDS-LB actually take the case?
@@ -93,14 +106,19 @@ const DX_HMDS_CELL_70PLUS = 20;
 const DX_HMDS_AGE_TIER = 70;
 
 function dxHypoplasticCellularity(f) {
-    const pct = f.cellularity.pct;
-    if (pct === null) return null;
     if (f.age === null) {
-        if (pct < DX_HMDS_CELL_70PLUS) return true;
-        if (pct >= DX_HMDS_CELL_UNDER70) return false;
-        return null;
+        if (dxCellBelow(f, DX_HMDS_CELL_70PLUS) === true) return true;
+        return dxCellBelow(f, DX_HMDS_CELL_UNDER70) === false ? false : null;
     }
-    return pct < (f.age >= DX_HMDS_AGE_TIER ? DX_HMDS_CELL_70PLUS : DX_HMDS_CELL_UNDER70);
+    return dxCellBelow(f, f.age >= DX_HMDS_AGE_TIER ? DX_HMDS_CELL_70PLUS : DX_HMDS_CELL_UNDER70);
+}
+
+/* HYPOCELLULAR FOR AGE, OR BELOW THE CUTOFF ABOVE. The chip is usually the Core tab's own
+   "100 minus age", which calls 8% normocellular at 85. It charged this entity on marrows that
+   meet its criterion, with MDS-LB already excluded because they do, and refused aplastic
+   anemia. */
+function dxHypocellular(f) {
+    return dxHypoplasticCellularity(f) === true ? true : f.cellularity.hypoForAge;
 }
 
 /* Does hypoplastic MDS actually take the case? Same shape and the same reason as
@@ -140,18 +158,42 @@ function dxMdsHTakesCase(f) {
    acute leukemia whatever the other reads; an uncounted one contributes no
    unknown of its own.
 
-   Null only when NEITHER specimen was counted, which is the right asymmetry: a
-   blood differential is often missing and a marrow count nearly always present,
-   so a marrow of 7% must be able to answer the criterion by itself. */
+   Null while the marrow is uncounted, unless the blood meets it. The blood cannot
+   answer no for the marrow (dxBlastAtLeast): a film with no blasts on it used to close
+   all three rules before the aspirate was read. A blood differential is often missing, and
+   a marrow of 7% answers the criterion by itself. */
 function dxMdsIbBand(f, marrowMin, marrowMax, bloodMin, bloodMax) {
     if (dxBlastAtLeast(f, DX_BLAST_AML) === true) return false;
-    const marrow = dxAllOf([dxAtLeast(f.blasts.marrow, marrowMin),
-        dxBelow(f.blasts.marrow, marrowMax)]);
-    if (marrow === true) return true;
+    const marrow = dxAllOf([dxMarrowBlastAtLeast(f, marrowMin),
+        dxNot(dxMarrowBlastAtLeast(f, marrowMax))]);
     const blood = dxAllOf([dxAtLeast(f.blasts.blood, bloodMin),
         dxBelow(f.blasts.blood, bloodMax)]);
-    if (blood === true) return true;
-    return marrow === null && blood === null ? null : false;
+    return blood === true ? true : marrow;
+}
+
+function dxMdsIb1Band(f) { return dxMdsIbBand(f, 5, DX_BLAST_ICC, 2, 5); }
+function dxMdsFBand(f) { return dxMdsIbBand(f, 5, DX_BLAST_AML, 2, DX_BLAST_AML); }
+
+/* BLASTS SEEN AND NOT YET COUNTED. An aspirate chip or a CD34 that says "increased", or
+   blasts on the film with the marrow unread, is most of what these three entities are, and
+   with the band unanswered it paid them nothing. It stops where the band's own +4 starts. */
+function dxMdsIbUncounted(label, points, band, also) {
+    return [label, points, function (f) {
+        if (f.blasts.marrow !== null || band(f) === true || (also && also(f) !== true)) return null;
+        return dxAnyOf([dxMarrowBlastAtLeast(f, 5), dxAtLeast(f.blasts.circulating, 1)]);
+    }];
+}
+
+/* AND A TYPE THAT IS A BLAST COUNT SAYS SO UNTIL THERE IS ONE. "The findings are consistent
+   with MDS with increased blasts-2" was printed on a CBC. The blood can put a case in a
+   band, and then what is still to be shown is that the marrow is not in the next one. */
+function dxMdsIbCondition(band, span, ceiling) {
+    return function (f) {
+        const blasts = band(f) !== true ? `blasts are ${span}% of marrow cells`
+            : (dxMarrowBlastAtLeast(f, ceiling) === false ? ''
+                : `blasts are below ${ceiling}% of marrow cells`);
+        return [blasts, dxMdsCondition(f)].filter(Boolean).join(' and ');
+    };
 }
 
 /* Does MDS-IB2 take the case? IB1 and IB2 come out of ONE and/or sentence with
@@ -161,14 +203,15 @@ function dxMdsIbBand(f, marrowMin, marrowMax, bloodMin, bloodMax) {
    dxMds5qTakesCase precedent: IB2 shares every other gate IB1 has, so it is
    always on the list when this fires.
 
-   AUER RODS PROMOTE THE WHOLE MDS-IB RANGE, and are the second half of IB2's
+   AUER RODS MAKE IT IB2 AT ANY COUNT BELOW 20%, and are the second half of its
    definition rather than a refinement of the first: "≥10% and <20% blasts in the
    bone marrow and/or ≥5% and <20% blasts in the peripheral blood; without
-   significant reticulin fibrosis **or with the presence of Auer rods**". A 6%
-   marrow with Auer rods is MDS-IB2 and a 6% marrow without them is MDS-IB1 — one
-   morphological finding, one subtype apart, no number involved. So the second
-   band spans the whole of MDS-IB (5–19% marrow, 2–19% blood) and it is the rods,
-   not the count, that decide.
+   significant reticulin fibrosis **or with the presence of Auer rods**". The table
+   of the classification is plainer: "10-19% BM or 5–19% PB or Auer rods" (Khoury,
+   Leukemia 2022;36:1703, Table 3). This stopped at 5% of marrow or 2% of blood, so a
+   marrow with 3% blasts and Auer rods led with MDS with low blasts. Of nine such
+   cases five became AML and three more were fatal within a year (Willis, Am J Clin
+   Pathol 2005;124:191).
 
    THE ROD LIMB CAN ONLY EVER ADD. f.blasts.auerRods is true or null and never
    false (findingAuerRods), so a case that did not name them is scored exactly as
@@ -176,8 +219,14 @@ function dxMdsIbBand(f, marrowMin, marrowMax, bloodMin, bloodMax) {
 function dxMdsIb2TakesCase(f) {
     const band = dxMdsIbBand(f, DX_BLAST_ICC, DX_BLAST_AML, 5, DX_BLAST_AML);
     if (band === true || f.blasts.auerRods !== true) return band;
-    return dxAnyOf([band, dxMdsIbBand(f, 5, DX_BLAST_AML, 2, DX_BLAST_AML)]);
+    return dxNot(dxBlastAtLeast(f, DX_BLAST_AML));
 }
+
+/* The same, for the two low-blast types that then have to give the case up. A bare boolean:
+   the rods are true or unrecorded, and an exclusion left unanswered would hold both types
+   unconfirmed on every case. */
+const dxExcludeMdsAuerRods = ['Auer rods are present (MDS with increased blasts-2)',
+    function (f) { return f.blasts.auerRods === true; }];
 
 /* "Without significant reticulin fibrosis" — the clause that separates IB1 and
    IB2 from MDS-F, which is the same blast range with MF-2/MF-3 beside it.
@@ -185,9 +234,10 @@ function dxMdsIb2TakesCase(f) {
    affirmative MF-2/MF-3, so an unperformed reticulin leaves IB1/IB2 alone rather
    than leaving them unconfirmed. Excluding is safe here in the way over-gating
    usually is not, because MDS-F carries the case — and carries the ICC reading
-   with it. */
+   with it. Where it cannot, which is Auer rods with fewer blasts than MDS-F
+   needs, the case stays here. */
 const dxExcludeMdsFibrosis = ['MF-2 / MF-3 fibrosis (MDS with increased blasts and fibrosis)',
-    function (f) { return dxBandAtLeast(f.fibrosis.grade, 2) === true; }];
+    function (f) { return dxBandAtLeast(f.fibrosis.grade, 2) === true && dxMdsFBand(f) !== false; }];
 
 /* hMDS's predisposition genes, as an NGS panel would report them: GATA2, DDX41,
    the telomerase complex, SAMD9/9L and the Fanconi genes. */
@@ -227,7 +277,7 @@ const dxMdsIbClonal = ['a clonal cytogenetic or molecular abnormality', 2, funct
     const somatic = f.genetics.mrICC.present === true &&
         f.genetics.somaticGenes.length === f.genetics.mrICC.genes.length
         ? false                      // the only clone IS the MR mutation, already scored
-        : f.genetics.anySomatic;
+        : dxSomaticClone(f);         // and one under 2% VAF is not a clone (MarrowDxCh.js)
     return dxAnyOf([somatic, cyto]);
 }];
 
@@ -269,6 +319,125 @@ const dxMdsIbHighRiskGenes = ['NRAS, KRAS or TP53 mutation (over-represented in 
 const dxMdsIbDysmeg = ['dysplastic megakaryocytes (almost invariably present in MDS-IB)', 1, -3,
     function (f) { return f.dysplasia.megakaryocytic.atLeast10; }];
 
+/* DYSPLASIA RANKS THESE THREE AND NO LONGER GATES THEM. It is essential in WHO-HAEM5
+   ("dysplasia involving one or more lineages", docs/who/mds-h-and-mds-ib.md) and is not in
+   ICC 2022, whose Table 20 has it "typically" for MDS-EB and MDS/AML: "although dysplasia is
+   typically present in these entities, it is not required". As a gate it took a cytopenic
+   marrow of 8% blasts with three unremarkable lineages off the list and left prefibrotic
+   PMF leading it. Only -2, because dxMdsIbDysmeg has already charged the commonest half. */
+const dxMdsSoftDysplasia = dxSoftGate('dysplasia in >=1 lineage', -2, dxGate.dysplasia[1]);
+
+/* SO DOES THE CYTOPENIA, on every type whose other criteria are what was seen down the
+   microscope. Both classifications require one, so its absence costs four points and turns
+   the comment conditional (dxMdsCondition). What it no longer does is leave a marrow of 12%
+   blasts and a normal blood count with nothing better to offer than an NPM1 leukemia nobody
+   has tested for. WHO-HAEM5 itself allows the diagnosis with "milder degrees of anaemia if
+   definitive morphological and cytogenetic findings are present" (dxWaive). */
+const dxMdsSoftCytopenia = dxSoftGate('at least one cytopenia', -4, dxGate.mdsCytopenia[1]);
+
+/* THE TYPES AN SF3B1 OR A TP53 LESION DEFINES KEEP THE GATE UNTIL THE MARROW SHOWS SOMETHING.
+   A mutation, a normal count and an unremarkable marrow are clonal hematopoiesis, and the CHIP
+   rule has the case. With dysplasia or increased blasts CHIP cannot take it and MDS-LB and
+   MDS-IB have deferred to the lesion, so a gate left a dysplastic SF3B1-mutated marrow with a
+   normal blood count, or one with two TP53 mutations and 7% blasts, on nobody's list. */
+function dxMdsShown(f) { return dxAnyOf([f.dysplasia.any, dxMdsFBand(f)]) === true; }
+
+const dxMdsLesionCytopenia = {
+    asked: [function (f) { return dxMdsShown(f) ? dxMdsSoftCytopenia.asked[0](f) : dxGate.mdsCytopenia[0]; },
+        function (f) { return (dxMdsShown(f) ? dxMdsSoftCytopenia.asked : dxGate.mdsCytopenia)[1](f); }],
+    expected: dxMdsSoftCytopenia.expected
+};
+
+function dxMdsCondition(f) {
+    return dxGate.mdsCytopenia[1](f) === false ? 'a persistent cytopenia is documented' : '';
+}
+
+/* WITHOUT DYSPLASIA ONLY ICC HAS A NAME FOR THE CASE, so only ICC's is printed: `who`
+   carries it, tagged, and the ICC line stays empty. */
+const DX_MDS_NO_DYSPLASIA = 'WHO-HAEM5 requires dysplasia in at least one lineage. ICC describes it ' +
+    'as typical of this category and does not require it.';
+
+function dxMdsNoDysplasia(f) { return f.dysplasia.any === false; }
+
+function dxMdsNoDysplasiaNote(f) {
+    return dxMdsNoDysplasia(f)
+        ? 'No significant dysplasia is identified, which WHO-HAEM5 requires for this diagnosis.' : '';
+}
+
+function dxMdsNames(who, icc) {
+    return {
+        whoFor: function (f) { return dxMdsNoDysplasia(f) ? dxTag(icc(f), 'ICC 2022') : who; },
+        iccFor: function (f) { return dxMdsNoDysplasia(f) ? null : icc(f); }
+    };
+}
+
+/* WHO-HAEM5'S NAME FOR LOW-BLAST MDS OUTSIDE THE DEFINED TYPES.
+
+   THE BOX'S TWO NAMED SUBTYPES are named here rather than split into two rules: SLD and MLD
+   share every gate and differ only in a lineage count, so a split would double four gates, put
+   two near-identical cards on screen, and ask the engine to rank a distinction that is
+   arithmetic. Same floor-versus-count asymmetry as MDS-LB's supports: MLD is safe on two, SLD
+   is a claim only at three. */
+function dxWhoMdsLb(f) {
+    const wildtype = f.genetics.sf3b1 === false;
+    const fifteen = dxAtLeast(f.ringSideroblasts.pct, 15) === true;
+    if (f.ringSideroblasts.state === 'present' && (wildtype || fifteen)) {
+        return 'MDS with low blasts and ring sideroblasts (MDS-LB-RS)';
+    }
+    if (dxAtLeast(f.dysplasia.count, 2) === true) {
+        return 'MDS with low blasts and multilineage dysplasia (MDS-LB-MLD)';
+    }
+    if (f.dysplasia.count === 1 && f.dysplasia.assessed === 3) {
+        return 'MDS with low blasts and single-lineage dysplasia (MDS-LB-SLD)';
+    }
+    return 'MDS with low blasts (MDS-LB)';
+}
+
+/* THE SAME FOR THE TWO TYPES WHOSE BOX NAMES A LINEAGE: "dysplasia involving megakaryocytes" for
+   MDS-5q and "erythroid lineage dysplasia" for MDS-SF3B1. ICC 2022 requires neither ("although
+   dysplasia is typically present in these entities, it is not required", Table 20), so with that
+   lineage assessed and normal the WHO name was printed on a case it does not fit. WHO-HAEM5 has
+   that case as MDS-LB when another lineage is dysplastic, and as CCUS when none is, where the
+   CCUS rule carries it. */
+function dxMdsLineageNames(lineage, who, icc) {
+    const absent = function (f) { return f.dysplasia[lineage].atLeast10 === false; };
+    return {
+        whoFor: function (f) {
+            if (!absent(f)) return who;
+            return f.dysplasia.any === true ? dxWhoMdsLb(f) : dxTag(icc(f), 'ICC 2022');
+        },
+        iccFor: function (f) { return absent(f) && f.dysplasia.any !== true ? null : icc(f); }
+    };
+}
+
+/* ICC'S OWN LIMITS ON THE SF3B1 TYPE: "SF3B1 (≥ 10% VAF), without multi-hit TP53, or RUNX1"
+   (Table 20), where WHO-HAEM5 takes 5% and has no gene that disqualifies. Outside them ICC has the
+   case as MDS, NOS. A fraction the laboratory did not report is not a low one. */
+function dxIccSf3b1(f) {
+    return dxAtLeast(f.genetics.sf3b1Vaf, 10) !== false && f.genetics.somaticGenes.indexOf('RUNX1') === -1;
+}
+
+/* ICC's residual type, by the number of dysplastic lineages. A single lineage is a claim only
+   once all three have been assessed. */
+function dxIccMdsNos(f) {
+    if (dxAtLeast(f.dysplasia.count, 2) === true) return 'MDS, NOS with multilineage dysplasia';
+    if (f.dysplasia.count === 1 && f.dysplasia.assessed === 3) return 'MDS, NOS with single lineage dysplasia';
+    return 'MDS, NOS';
+}
+
+/* DOES ICC CALL THIS MDS/AML? Table 20 starts it at 10% blasts in marrow or blood, so MDS-IB2
+   reached by 5-9% of blood or by an Auer rod is still its MDS-EB (5-9% of marrow, 2-9% of
+   blood). Under 18 "the entity MDS/AML does not apply" and MDS-EB runs to 19%. */
+function dxIccMdsAml(f) {
+    return dxBlastAtLeast(f, DX_BLAST_ICC) === true && dxBelow(f.age, 18) !== true;
+}
+
+/* The same for MDS-IB2, whose sentence is conditional while its band is unanswered ("if
+   blasts are 10–19% of marrow cells"): the ICC name printed is the one for that condition. */
+function dxMdsIb2IccMdsAml(f) {
+    return dxMdsIb2TakesCase(f) === true ? dxIccMdsAml(f) : dxBelow(f.age, 18) !== true;
+}
+
 /* "The core biopsy usually shows hypercellular bone marrow" — a likelihood, so a
    point. THERE IS DELIBERATELY NO NEGATIVE AT THE OTHER END: the same chapter
    says "in a minority of cases, the bone marrow is normocellular or
@@ -281,9 +450,9 @@ const dxMdsIbHypercellular = ['hypercellular marrow for age', 1, function (f) {
 
 /* The MDS-IB caution, shared by all three subtypes. */
 function dxMdsIbCaution(f) {
-    const notes = [];
+    const notes = [dxMdsNoDysplasiaNote(f)];
 
-    /* AUER RODS MAKE THE CASE MDS-IB2 AT ANY BLAST COUNT IN THIS RANGE
+    /* AUER RODS MAKE THE CASE MDS-IB2 AT ANY BLAST COUNT BELOW 20%
        (dxMdsIb2TakesCase gates on them). Said in the report only where the rods,
        not the count, are what make it IB2; the reminder to look for them when
        none are recorded is dxMdsIbCheck's. */
@@ -299,12 +468,13 @@ function dxMdsIbCaution(f) {
        TP53". Which is why it is stated and never scored. The ICC half (mdsIB2's
        iccFor renames the case on a single mutation above 10% VAF) is on the
        card, in dxMdsIbCheck. */
-    if (f.genetics.tp53 === true && f.genetics.tp53MultiHit !== true) {
+    if (f.genetics.tp53 === true && f.genetics.tp53MultiHit !== true &&
+        f.genetics.tp53Presumptive !== true) {
         notes.push('A single TP53 mutation is present; without biallelic inactivation it does not ' +
             'change the classification.');
     }
 
-    return notes.join(' ');
+    return notes.filter(Boolean).join(' ');
 }
 
 /* The MDS-IB notes that stay on the card. */
@@ -314,9 +484,10 @@ function dxMdsIbCheck(f) {
        silence means nobody looked — and the subtype may be sitting on the slide. */
     if (f.blasts.auerRods !== true) {
         notes.push('Auer rods are not recorded. Review the smears: their presence makes the case ' +
-            'MDS-IB2 at any blast count in this range.');
+            'MDS-IB2 at any blast count below 20%.');
     }
-    if (f.genetics.tp53 === true && f.genetics.tp53MultiHit !== true) {
+    if (f.genetics.tp53 === true && f.genetics.tp53MultiHit !== true &&
+        f.genetics.tp53Presumptive !== true) {
         notes.push('Monoallelic TP53 (about a third of MDS-IB) does not change outcome. ICC names ' +
             'a TP53-mutated MDS/AML at 10–19% blasts on any TP53 mutation above 10% VAF, ' +
             'without multi-hit status.');
@@ -427,13 +598,15 @@ function dxMdsCheck(f) {
       would settle it. See also the open item in docs/diagnosis.md.
 
    2. A VAF ABOVE 49% IS PRESUMPTIVE AND THE CHAPTER SAYS "NOT DEFINITIVE". It is
-      therefore stated, never scored and never gated, and it carries its own
-      precondition: a constitutional TP53 variant must be excluded first, which
-      nothing here records.
+      therefore stated and never gated, and it carries its own precondition: a
+      constitutional TP53 variant must be excluded first, which nothing here
+      records. It ranks (dxLikelihood.tp53Presumptive), since presumptive is what
+      a likelihood is.
 
    3. COPY-NEUTRAL LOH IS THE OTHER ROUTE TO BIALLELIC and the app has no finding
-      for it. That gap is a FALSE NEGATIVE rather than an unknown — see the note
-      at the rule — so the caution names it wherever a single mutation is present.
+      for it. A single mutation with 17p intact is read as monoallelic unless the
+      VAF or a complex karyotype says otherwise (tp53Presumptive), so the caution
+      names it wherever a single mutation is present.
 
    4. >=30% PROERYTHROBLASTS MAKES THE CASE ACUTE ERYTHROID LEUKEMIA, not this.
       The boundary is in the entity's definition and in its differential diagnosis
@@ -445,14 +618,9 @@ function dxMdsCheck(f) {
    monoallelic TP53 means, because a single-hit case reads as a near miss on
    screen and is, per the chapter, an entirely different prognosis.
 ------------------------------------------------------------------------------ */
-/* The chapter's own figure, and it is a PRESUMPTION rather than a threshold: ">49%"
-   is where a heterozygous mutation's fraction stops being explicable without loss
-   of the other allele. Nothing gates on it. */
-const DX_TP53_PRESUMPTIVE_VAF = 49;
-
 function dxTp53Caution(f) {
     const g = f.genetics;
-    const notes = [];
+    const notes = [dxMdsNoDysplasiaNote(f)];
     const single = g.tp53 === true && g.tp53MultiHit !== true;
 
     if (g.tp53MultiHit === true && g.tp53VariantCount === 1 && g.del17p === true) {
@@ -463,7 +631,7 @@ function dxTp53Caution(f) {
     if (single) {
         notes.push('Only a single TP53 mutation is reported; biallelic inactivation requires a ' +
             'second mutation, TP53 copy loss, or copy-neutral loss of heterozygosity.');
-        if (g.tp53Vaf !== null && g.tp53Vaf > DX_TP53_PRESUMPTIVE_VAF) {
+        if (g.tp53Vaf !== null && g.tp53Vaf > TP53_PRESUMPTIVE_VAF) {
             notes.push('The TP53 variant allele fraction of ' + dxPct(g.tp53Vaf) + '% suggests, ' +
                 'but does not establish, loss of the other allele, provided a germline variant ' +
                 'is excluded.');
@@ -474,7 +642,7 @@ function dxTp53Caution(f) {
         notes.push('Multi-hit TP53 status is not established.');
     }
 
-    return notes.join(' ');
+    return notes.filter(Boolean).join(' ');
 }
 
 /* The MDS-biTP53 card notes: what this app cannot record, and the prognostic
@@ -501,8 +669,9 @@ function dxTp53Check(f) {
 dxRules.push(
     /* ---- Genetically defined -------------------------------------------- */
     /* MDS-5q IS THE FIRST RULE WRITTEN FROM ITS OWN CRITERIA BOX rather than from
-       recollection, and the five `requires` clauses below are that box's five
-       essential criteria in its own order. Three of them were wrong before:
+       recollection, and it carries that box's five essential criteria: four of them
+       gate, and the megakaryocytic dysplasia is an `expects` for the reason given
+       there. Three of them were wrong before:
        the cytopenia was generic where the criterion names ANEMIA, megakaryocytic
        dysplasia was a +2 support where it is essential, and the blood blast
        ceiling was missing entirely.
@@ -520,10 +689,15 @@ dxRules.push(
            against MDS-LB — so it starts behind, and a del(5q) has to be found for
            it to get in front. That is the correct order of operations for an
            entity whose defining lesion is a cytogenetic result. */
-        prior: -1,
+        prior: dxMdsPrior(-6),
         priorReason: 'MDS-5q is about 2.5% of MDS',
         who: 'MDS with low blasts and 5q deletion (MDS-5q)',
         icc: 'MDS with del(5q)',
+        ...dxMdsLineageNames('megakaryocytic', 'MDS with low blasts and 5q deletion (MDS-5q)',
+            function () { return 'MDS with del(5q)'; }),
+        diverges: function (f) { return f.dysplasia.megakaryocytic.atLeast10 === false; },
+        divergence: 'WHO-HAEM5 requires megakaryocytic dysplasia for MDS-5q. ICC describes dysplasia as ' +
+            'typical and does not require it.',
         /* THE DELETION IS NOT A MORPHOLOGIC DIAGNOSIS. Non-lobated megakaryocytes
            in a macrocytic anemia are as close as the smear gets, and they are
            still only a +3 support — so until the karyotype names the deletion this
@@ -603,7 +777,10 @@ dxRules.push(
            typically absent"; neither disqualifies, because neither is written as
            a criterion. */
         supports: [
-            ['del(5q) is a defining abnormality', 4, function (f) { return f.genetics.del5q; }],
+            /* +6, "all but pathognomonic", and it was +4: the lesion the entity is named for
+               was worth a point more than its megakaryocytes. A del(5q) elsewhere is in a
+               complex karyotype or an AML, and the gates have taken both. */
+            ['del(5q) is a defining abnormality', 6, function (f) { return f.genetics.del5q; }],
             /* "Conspicuously non-lobated and hypolobated nuclei" is the entity's
                characteristic morphology, and unlike plain megakaryocytic dysplasia
                it discriminates — hence +3 where the gate takes the generic form. */
@@ -657,7 +834,9 @@ dxRules.push(
         /* THE ONE MDS TYPE IN WHICH THROMBOCYTOSIS IS ALLOWED — platelets
            >=450 x10^9/L do not redirect this case to the overlap family. */
         caution: function (f) {
-            const notes = [dxMdsCaution({ thrombocytosisAllowed: true })(f)];
+            const notes = [f.dysplasia.megakaryocytic.atLeast10 === false
+                ? 'No megakaryocytic dysplasia is identified, which WHO-HAEM5 requires for MDS-5q.' : '',
+                dxMdsCaution({ thrombocytosisAllowed: true })(f)];
 
             /* TP53, AND IT IS THE ONE THING THAT CHANGES MANAGEMENT HERE. Present
                at diagnosis in as many as 18%, and associated with both a reduced
@@ -713,10 +892,21 @@ dxRules.push(
         /* "MDS-SF3B1 accounts for 17% of all MDS cases … incidence of 0.84 cases
            per 100 000 person-years." The commonest of the genetically defined
            types by a wide margin, and seven times MDS-5q. */
-        prior: 1,
+        prior: dxMdsPrior(-3),
         priorReason: 'MDS-SF3B1 is about 17% of MDS',
         who: 'MDS with low blasts and SF3B1 mutation (MDS-SF3B1)',
         icc: 'MDS with mutated SF3B1',
+        ...dxMdsLineageNames('erythroid', 'MDS with low blasts and SF3B1 mutation (MDS-SF3B1)',
+            function (f) { return dxIccSf3b1(f) ? 'MDS with mutated SF3B1' : dxIccMdsNos(f); }),
+        diverges: function (f) { return f.dysplasia.erythroid.atLeast10 === false || !dxIccSf3b1(f); },
+        divergence: function (f) {
+            return [f.dysplasia.erythroid.atLeast10 === false
+                ? 'WHO-HAEM5 requires erythroid dysplasia for MDS-SF3B1. ICC describes dysplasia as ' +
+                  'typical and does not require it.' : '',
+                dxIccSf3b1(f) ? '' : 'ICC requires an SF3B1 VAF of at least 10% and no RUNX1 mutation for ' +
+                  'this type.'].filter(Boolean).join(' ');
+        },
+        condition: dxMdsCondition,
         /* Ring sideroblasts are the morphologic correlate and they are explicitly
            NOT this entity's name — a case diagnosed on the surrogate is MDS-LB with
            ring sideroblasts, which is what mdsLB.whoFor emits. So this name requires
@@ -753,7 +943,7 @@ dxRules.push(
                 return f.genetics.sf3b1Vaf === null ? true : f.genetics.sf3b1Vaf >= 5;
             }],
             dxGate.lowBlastsBoth,
-            dxGate.mdsCytopenia
+            dxMdsLesionCytopenia.asked
         ],
         /* ERYTHROID DYSPLASIA MOVED TO `expects`, the same trade as MDS-5q's
            megakaryocyte clause and for the same reason: the mutation defines the
@@ -768,7 +958,20 @@ dxRules.push(
            ineffective erythropoiesis, the ring sideroblast IS an erythroid
            precursor, and its absence in the erythroid line genuinely argues. */
         expects: [
-            ['dysplasia involving the erythroid lineage', 1, -4, dxGate.erythroidDysplasia[1]]
+            /* +2, level with the +2 MDS-LB takes for a single dysplastic lineage. At +1 this
+               rule was a point behind it on every sideroblastic marrow, for the lineage that
+               defines this entity and not that one. */
+            ['dysplasia involving the erythroid lineage', 2, -4, dxGate.erythroidDysplasia[1]],
+            /* THE NEGATIVE IRON STAIN SAID NOTHING. The chapter puts the mutation in 90% of
+               MDS with 5% ring sideroblasts or more, so an iron stain that finds none is most
+               of the evidence there is against it before sequencing. Not asked once the
+               mutation is known: "often ring sideroblasts" is all the definition claims, and
+               ICC requires none. The label leaves the mutation out because the to-do list
+               reads it: named there, this went to sequencing and not to the iron stain. */
+            ['ring sideroblasts >=5% of erythroid precursors', 0, -3, function (f) {
+                return f.genetics.sf3b1 === true ? DX_MOOT : dxRingsAtLeast(f, 5);
+            }],
+            dxMdsLesionCytopenia.expected
         ],
         excludes: [
             dxExcludeAmlDefining,
@@ -776,6 +979,10 @@ dxRules.push(
             ['del(5q) present', function (f) { return f.genetics.del5q; }],
             ['−7 / del(7q) present', function (f) { return f.genetics.minus7; }],
             ['complex karyotype', function (f) { return f.genetics.complex; }],
+            /* Then neither classification takes it: WHO-HAEM5 for want of the dysplasia, ICC on
+               its own limits. It is CCUS in both. */
+            ['no dysplasia, and outside the ICC criteria for this type (VAF ≥10%, no RUNX1 mutation)',
+                function (f) { return f.dysplasia.any === false && !dxIccSf3b1(f); }],
             /* The redirect, from the other side. SF3B1 WITH thrombocytosis is the
                overlap entity, not MDS — and this half is what stops the engine
                offering both at once. It is the same clause ET carries, pointing the
@@ -796,8 +1003,7 @@ dxRules.push(
         /* THE SECOND LIKELIHOOD LADDER IN THE TABLE, and everything below the
            defining mutation is a frequency the chapter publishes rather than a
            criterion said twice. Erythroid dysplasia is absent from this list on
-           purpose: it gates, and restating a gate as a point is the deviation
-           docs/diagnosis.md is about.
+           purpose: it is an `expects`, which carries its own two weights.
 
            THE MALE PREPONDERANCE IS DELIBERATELY NOT SCORED. The chapter calls it
            slight, and MDS overall has a slight male preponderance — so it does
@@ -805,7 +1011,9 @@ dxRules.push(
            is the only thing a point is for. Contrast MDS-5q, where female sex
            earns +1 precisely because it is the exception to that baseline. */
         supports: [
-            ['SF3B1 is a defining mutation', 4, function (f) { return f.genetics.sf3b1; }],
+            /* +6 for the reason del(5q) is. Not 8: a clonal cytopenia, CMML and the overlap
+               with thrombocytosis carry the same mutation. */
+            ['SF3B1 is a defining mutation', 6, function (f) { return f.genetics.sf3b1; }],
             /* Ring sideroblasts are the phenotype, not the definition — SF3B1 is
                found in 90% of low-blast MDS with >=5% ring sideroblasts, so their
                presence is strong evidence for the mutation and neither is a
@@ -848,16 +1056,18 @@ dxRules.push(
                     ? null : f.cellularity.predominance === 'erythroid';
             }],
             ['hypercellular for age', 1, function (f) { return f.cellularity.hyperForAge; }],
-            /* Both are allowed presentations — "macrocytic normochromic or
-               normocytic normochromic" — so neither earns a point. MICROCYTIC is
-               the one that means something, and it means look elsewhere:
-               congenital sideroblastic anemia presents microcytic, and so do
-               several of the acquired mimics. The caution names them. */
+            /* "MACROCYTIC normochromic or normocytic normochromic", and MDS-LB takes a point
+               for macrocytosis on the same kind of sentence. Unpaid here it was a point to
+               the residual category over this one on a finding both have; the marrows that
+               lack it are mostly not MDS. MICROCYTIC means look elsewhere: congenital
+               sideroblastic anemia presents that way, and so do several of the acquired
+               mimics. The caution names them. */
+            ['macrocytosis', 1, function (f) { return f.counts.macrocytic; }],
             ['microcytic anemia (suggests a non-neoplastic cause of ring sideroblasts)', -2,
                 function (f) { return f.counts.microcytic; }],
-            ['significant granulocytic dysplasia (most cases show none)', -1, function (f) {
-                return f.dysplasia.myeloid.atLeast10;
-            }],
+            /* Granulocytic dysplasia is no longer charged: "the granulocytic lineage may show
+               dysplastic changes" describes this entity, and only the megakaryocytic line is
+               called uncommon. */
             ['megakaryocytic dysplasia (uncommon in MDS-SF3B1)', -1, function (f) {
                 return f.dysplasia.megakaryocytic.atLeast10;
             }],
@@ -866,7 +1076,9 @@ dxRules.push(
             }]
         ],
         caution: function (f) {
-            const notes = [dxMdsCaution()(f)];
+            const notes = [f.dysplasia.erythroid.atLeast10 === false
+                ? 'No erythroid dysplasia is identified, which WHO-HAEM5 requires for MDS-SF3B1.' : '',
+                dxMdsCaution()(f)];
 
             /* THE SURROGATE, said at the only moment it is usable — SF3B1 not
                resulted, ring sideroblasts at or above the figure. Names the
@@ -951,12 +1163,19 @@ dxRules.push(
            left visible rather than resolved. The same paragraph estimates "about
            0.03 cases per 100 000 person-years", which is a THIRD of MDS-5q's 0.1
            — yet MDS-5q is 2.5% of MDS against this entity's 5-7%. Both cannot be
-           right. 0 sits between what the two imply, and the next reader gets the
-           conflict rather than a number that hides it. */
-        prior: 0,
+           right. The share is the figure used, because every other MDS prior rests
+           on a share, and the next reader gets the conflict rather than a number
+           that hides it. */
+        prior: dxMdsPrior(-5),
         priorReason: 'MDS-biTP53 is roughly 5-7% of MDS',
         who: 'MDS with biallelic TP53 inactivation (MDS-biTP53)',
         icc: 'MDS with mutated TP53 (multi-hit)',
+        /* ICC Table 21: "MDS with mutated TP53" is 0-9% blasts, and at 10-19% the entity
+           is MDS/AML with mutated TP53. */
+        ...dxMdsNames('MDS with biallelic TP53 inactivation (MDS-biTP53)', function (f) {
+            return dxBlastAtLeast(f, DX_BLAST_ICC) === true
+                ? 'MDS/AML with mutated TP53' : 'MDS with mutated TP53 (multi-hit)';
+        }),
         /* Both studies are named because either can be the second hit: two
            mutations is molecular alone, one mutation plus 17p loss needs the
            karyotype as well (see tp53MultiHit in MarrowFindings.js). */
@@ -965,9 +1184,15 @@ dxRules.push(
             phrase: 'biallelic (multi-hit) TP53 inactivation',
             study: 'molecular and cytogenetic'
         },
+        /* DYSPLASIA OR INCREASED BLASTS. With neither, the case is CCUS in WHO-HAEM5 and the
+           ccus rule has it, with ICC's name beside it. With blasts at 5% and unremarkable
+           lineages CCUS is out, MDS-IB1 defers to this rule, and nothing was left. */
+        condition: dxMdsCondition,
         requires: [
-            dxGate.mdsCytopenia,
-            dxGate.dysplasia,
+            dxMdsLesionCytopenia.asked,
+            ['dysplasia in >=1 lineage, or increased blasts', function (f) {
+                return dxAnyOf([f.dysplasia.any, dxMdsFBand(f)]);
+            }],
             ['biallelic / multi-hit TP53', function (f) { return f.genetics.tp53MultiHit; }],
             dxGate.notAML
         ],
@@ -982,10 +1207,21 @@ dxRules.push(
            `against` is large. `for` is large too, and for the separate reason: both
            other genetically defined myelodysplastic rules EXCLUDE on a complex
            karyotype, so within the family this is close to unique to this entity.
-           This is the rare case where the two questions give the same answer. */
+           This is the rare case where the two questions give the same answer.
+
+           NOT CHARGED ONCE THE SECOND HIT IS SHOWN OR IMPLIED. A normal karyotype with a VAF
+           of 60% is what copy-neutral LOH looks like, and ICC counts that VAF as multi-hit
+           outright; charged, the case tied with MDS-LB or ranked below it. */
         expects: [
-            ['complex karyotype (>=3 abnormalities)', 3, -3,
-                function (f) { return f.genetics.complex; }]
+            ['complex karyotype (>=3 abnormalities)', 3, -3, function (f) {
+                const secondHit = f.genetics.tp53MultiHit === true || f.genetics.tp53Presumptive === true;
+                return f.genetics.complex === false && secondHit ? DX_MOOT : f.genetics.complex;
+            }],
+            /* Essential here too, and -4 where the MDS-IB types pay -2 and then -3 more
+               for the megakaryocytes. Uncharged, this rule led every marrow of
+               increased blasts and unremarkable lineages until the panel was back. */
+            ['dysplasia in >=1 lineage', 0, -4, dxGate.dysplasia[1]],
+            dxMdsLesionCytopenia.expected
         ],
         /* The desirable criterion is the complex karyotype, scored above as a soft
            criterion because >90% of these patients have one, and mostly a VERY
@@ -998,18 +1234,22 @@ dxRules.push(
            is a ticked vocabulary key rather than a count, so the number is what the
            person ticking it meant; see the open item in docs/diagnosis.md. */
         supports: [
-            /* +6, one rung below the pathognomonic tier. The +8 test asks whether
-               another rule in this table could take a case carrying this finding, and
-               one narrowly can — but only narrowly: `amlTp53` does not read
-               `tp53MultiHit` at all (it reads `f.genetics.tp53` with a VAF above 10)
-               and it gates on blasts >= 10%, so below that blast level nothing else
-               in the table can claim the case. Sensitivity 1.0 in the entity,
-               essentially zero across the MPN, overlap and boundary families. At +4
-               it was worth exactly what mdsIB2 is paid for a 10-19% blast band, which
-               is orders of magnitude less specific. */
-            ['multi-hit TP53 is defining', 6, function (f) { return f.genetics.tp53MultiHit; }],
-            ['biallelic TP53 is enriched in MDS with increased blasts', 1,
-                function (f) { return dxAtLeast(f.blasts.marrow, 5); }],
+            /* +8, THE PATHOGNOMONIC TIER, so a demonstrated one settles the prior. It was
+               +6 because another rule could narrowly take the case, and the two that can
+               are both decided by a gate and not by the arithmetic: AML by a blast count
+               of 20%, CCUS by a marrow with no dysplasia. With either unread, a cytopenia
+               with two TP53 mutations is this entity far more often than it is CCUS, and
+               at +6 less a prior of -5 the two were level. */
+            ['multi-hit TP53 is defining', 8, function (f) { return f.genetics.tp53MultiHit; }],
+            /* "This type of MDS is associated with high-risk morphological findings, such
+               as a higher blast count", "highly enriched in MDS with increased blasts".
+               At +1 the finding was worth less to this rule than to any rival. */
+            ['biallelic TP53 is enriched in MDS with increased blasts', 3,
+                function (f) { return dxMarrowBlastAtLeast(f, 5); }],
+            /* "Dysplastic changes overlap with those of other MDS types", so the finding
+               is worth here what every other type is paid for it. Without it the rule was
+               three points down on each of them whenever the second hit was unproven. */
+            ['multilineage dysplasia', 3, function (f) { return dxAtLeast(f.dysplasia.count, 2); }],
             ['marrow fibrosis, which is associated with this entity', 1,
                 function (f) { return dxBandAtLeast(f.fibrosis.grade, 1); }]
         ],
@@ -1024,10 +1264,23 @@ dxRules.push(
            requires multi-hit only BELOW 10% and accepts any somatic mutation at a
            VAF above 10% once the blast count reaches 10%. A monoallelic case at
            12% blasts is therefore ICC's entity and not WHO's. */
-        diverges: function (f) { return dxAtLeast(f.blasts.marrow, DX_BLAST_ICC) === true; },
-        divergence: 'At 10–19% blasts ICC calls this MDS/AML with mutated TP53, on any TP53 ' +
-            'mutation above 10% VAF without multi-hit status. WHO-HAEM5 keeps MDS-biTP53 up to ' +
-            '20% and requires biallelic inactivation.',
+        diverges: function (f) {
+            return dxBlastAtLeast(f, DX_BLAST_ICC) === true || f.genetics.tp53Presumptive === true ||
+                dxMdsNoDysplasia(f);
+        },
+        divergence: function (f) {
+            const notes = [dxMdsNoDysplasia(f) ? DX_MDS_NO_DYSPLASIA : ''];
+            if (dxBlastAtLeast(f, DX_BLAST_ICC) === true) {
+                notes.push('At 10–19% blasts ICC calls this MDS/AML with mutated TP53, on any TP53 ' +
+                    'mutation above 10% VAF without multi-hit status. WHO-HAEM5 keeps MDS-biTP53 up ' +
+                    'to 20% and requires biallelic inactivation.');
+            } else if (f.genetics.tp53Presumptive === true) {
+                notes.push('ICC accepts a single TP53 mutation above 10% VAF as MDS with mutated TP53 ' +
+                    'where the karyotype is complex or the VAF is above 50%. WHO-HAEM5 requires TP53 ' +
+                    'copy loss or copy-neutral LOH to be shown.');
+            }
+            return notes.filter(Boolean).join(' ');
+        },
         /* The entity's own caution FIRST, then the family's. The family caution
            opens with the general precaution about cytopenia and dysplasia not
            being specific findings, which is the right last word but the wrong
@@ -1045,25 +1298,27 @@ dxRules.push(
         id: 'mdsIB2',
         family: 'mds',
         /* "MDS-IB represents 28-39% of MDS cases" — the chapter does not split
-           that between IB1 and IB2, so neither does this: both carry the band's
-           prior, and nothing here pretends to a precision the source does not
+           that between IB1 and IB2, so neither does this: each carries half the
+           band, and nothing here pretends to a precision the source does not
            have. The two are partitioned by their blast gates anyway, so the
            prior never has to choose between them. */
-        prior: 1,
-        priorReason: 'MDS-IB is 28-39% of MDS',
+        prior: dxMdsPrior(-3),
+        priorReason: 'MDS-IB is 28-39% of MDS, taken as evenly divided between IB1 and IB2',
         who: 'MDS with increased blasts-2 (MDS-IB2)',
         icc: 'MDS/AML',
         requires: [
             /* dxMdsIb2TakesCase, not the band directly — it is the same helper
                mdsIB1 excludes on, so the two rules cannot disagree about which of
                them a case belongs to. The Auer-rod limb lives inside it. */
-            ['marrow blasts 10–19% and/or blood blasts 5–19%, or Auer rods at any blast count in this range',
+            ['marrow blasts 10–19% and/or blood blasts 5–19%, or Auer rods with blasts below 20%',
                 dxMdsIb2TakesCase],
-            dxGate.dysplasia,
-            dxGate.mdsCytopenia
+            dxMdsSoftDysplasia.asked,
+            dxMdsSoftCytopenia.asked
         ],
+        condition: dxMdsIbCondition(dxMdsIb2TakesCase, '10–19', DX_BLAST_AML),
         excludes: [dxExcludeAmlDefining, dxExcludeBiTp53, dxExcludeMdsFibrosis],
         supports: [
+            dxMdsIbUncounted('increased or circulating blasts, marrow not counted', 3, dxMdsIb2TakesCase),
             /* The +4 reads the SAME helper as the gate, not the marrow alone.
                It used to read `dxBetween(f.blasts.marrow, 10, 19)`, so a case
                qualifying on its blood — marrow 7%, blood 6%, which is MDS-IB2 by
@@ -1078,7 +1333,7 @@ dxRules.push(
             dxMdsIbHighRiskGenes,
             dxMdsIbHypercellular
         ],
-        expects: [dxMdsIbDysmeg],
+        expects: [dxMdsIbDysmeg, dxMdsSoftDysplasia.expected, dxMdsSoftCytopenia.expected],
         /* ICC's 10–19% category is *MDS/AML*, and when a myelodysplasia-related
            mutation is present it is the named subtype *MDS/AML with
            myelodysplasia-related gene mutations*. WHO-HAEM5 stays MDS-IB2 at this
@@ -1089,7 +1344,12 @@ dxRules.push(
            cytogenetic abnormalities, then NOS. The residual is "MDS/AML, not
            otherwise specified" — ICC Table 1's wording — and not the bare
            "MDS/AML", which is the family name rather than a diagnosis. */
-        iccFor: function (f) {
+        ...dxMdsNames('MDS with increased blasts-2 (MDS-IB2)', function (f) {
+            // Reached by Auer rods alone, which ICC's table does not list.
+            if (dxMdsIb2TakesCase(f) === true && dxMdsFBand(f) === false) return dxIccMdsNos(f);
+            if (!dxMdsIb2IccMdsAml(f)) return 'MDS with excess blasts (MDS-EB)';
+            // Table 20: MDS/AML excludes "NPM1, bZIP CEBPA or TP53", and from 10% this is its AML.
+            if (f.genetics.cebpaBzip === true) return 'AML with in-frame bZIP CEBPA mutations';
             if (f.genetics.tp53 === true && f.genetics.tp53Vaf !== null && f.genetics.tp53Vaf > 10) {
                 return 'MDS/AML with mutated TP53';
             }
@@ -1100,14 +1360,27 @@ dxRules.push(
                 return 'MDS/AML with myelodysplasia-related cytogenetic abnormalities';
             }
             return 'MDS/AML, not otherwise specified';
-        },
+        }),
         /* KEYED ON THE ACTUAL ICC THRESHOLD, not on reaching this rule. IB2 can
            now be reached on the blood limb alone — marrow 7%, blood 6% is MDS-IB2
            by the box — and on that case the blast count is not 10-19%, so ICC's
            MDS/AML category does not apply and there is no divergence to print. */
-        diverges: function (f) { return dxBlastAtLeast(f, DX_BLAST_ICC) === true; },
-        divergence: 'ICC classifies 10–19% blasts as MDS/AML. WHO-HAEM5 keeps MDS-IB2 but allows ' +
-            'it to be treated as AML-equivalent for therapy and trial eligibility.',
+        diverges: function (f) {
+            return dxMdsIb2IccMdsAml(f) || dxMdsNoDysplasia(f) || dxMdsFBand(f) === false;
+        },
+        divergence: function (f) {
+            return [dxMdsNoDysplasia(f) ? DX_MDS_NO_DYSPLASIA : '',
+                dxMdsFBand(f) === false
+                    ? 'WHO-HAEM5 classifies MDS with Auer rods as MDS-IB2 at any blast count below 20%. ' +
+                      'ICC does not list Auer rods, so below 5% blasts it remains MDS, NOS.' : '',
+                dxMdsIb2IccMdsAml(f) && f.genetics.cebpaBzip === true
+                    ? 'ICC classifies an in-frame bZIP CEBPA mutation as AML from 10% blasts; ' +
+                      'WHO-HAEM5 requires 20%.' : '',
+                dxMdsIb2IccMdsAml(f) && f.genetics.cebpaBzip !== true
+                    ? 'ICC classifies 10–19% blasts as MDS/AML. WHO-HAEM5 keeps MDS-IB2 but allows ' +
+                      'it to be treated as AML-equivalent for therapy and trial eligibility.' : '']
+                .filter(Boolean).join(' ');
+        },
         caution: function (f) { return [dxMdsIbCaution(f), dxMdsCaution()(f)].filter(Boolean).join(' '); },
         check: function (f) { return [dxMdsIbCheck(f), dxMdsCheck(f)].filter(Boolean).join(' '); }
     },
@@ -1116,17 +1389,20 @@ dxRules.push(
         family: 'mds',
         /* Same 28-39% as MDS-IB2, and undivided in the source for the same
            reason — see the note there. */
-        prior: 1,
-        priorReason: 'MDS-IB is 28-39% of MDS',
+        prior: dxMdsPrior(-3),
+        priorReason: 'MDS-IB is 28-39% of MDS, taken as evenly divided between IB1 and IB2',
         who: 'MDS with increased blasts-1 (MDS-IB1)',
         icc: 'MDS with excess blasts (MDS-EB)',
+        ...dxMdsNames('MDS with increased blasts-1 (MDS-IB1)',
+            function () { return 'MDS with excess blasts (MDS-EB)'; }),
+        diverges: dxMdsNoDysplasia,
+        divergence: DX_MDS_NO_DYSPLASIA,
         requires: [
-            ['marrow blasts 5–9% and/or blood blasts 2–4%', function (f) {
-                return dxMdsIbBand(f, 5, DX_BLAST_ICC, 2, 5);
-            }],
-            dxGate.dysplasia,
-            dxGate.mdsCytopenia
+            ['marrow blasts 5–9% and/or blood blasts 2–4%', dxMdsIb1Band],
+            dxMdsSoftDysplasia.asked,
+            dxMdsSoftCytopenia.asked
         ],
+        condition: dxMdsIbCondition(dxMdsIb1Band, '5–9', DX_BLAST_ICC),
         excludes: [
             dxExcludeAmlDefining,
             dxExcludeBiTp53,
@@ -1134,16 +1410,15 @@ dxRules.push(
             ['the blast count reaches MDS-IB2', dxMdsIb2TakesCase]
         ],
         supports: [
-            ['blasts 5–9% in the marrow or 2–4% in the blood', 4, function (f) {
-                return dxMdsIbBand(f, 5, DX_BLAST_ICC, 2, 5);
-            }],
+            ['blasts 5–9% in the marrow or 2–4% in the blood', 4, dxMdsIb1Band],
+            dxMdsIbUncounted('increased or circulating blasts, marrow not counted', 3, dxMdsIb1Band),
             ['multilineage dysplasia', 3, function (f) { return dxAtLeast(f.dysplasia.count, 2); }],
             dxMdsIbClonal,
             dxMdsIbHighRiskCyto,
             dxMdsIbHighRiskGenes,
             dxMdsIbHypercellular
         ],
-        expects: [dxMdsIbDysmeg],
+        expects: [dxMdsIbDysmeg, dxMdsSoftDysplasia.expected, dxMdsSoftCytopenia.expected],
         caution: function (f) { return [dxMdsIbCaution(f), dxMdsCaution()(f)].filter(Boolean).join(' '); },
         check: function (f) { return [dxMdsIbCheck(f), dxMdsCheck(f)].filter(Boolean).join(' '); }
     },
@@ -1154,8 +1429,8 @@ dxRules.push(
            fibrosis" — 15% of the 28-39% band, so roughly 4-6% of MDS overall. It
            starts behind its two unfibrotic siblings, which is right: the fibrosis
            gate is what should promote it, not a standing head start. */
-        prior: -1,
-        priorReason: 'MDS-F is about 15% of MDS-IB',
+        prior: dxMdsPrior(-5),
+        priorReason: 'MDS-F is about 15% of MDS-IB, so roughly 5% of MDS',
         who: 'MDS with increased blasts and fibrosis (MDS-F)',
         icc: null,   // filled per case: the base category moves at 10% blasts
         requires: [
@@ -1165,18 +1440,19 @@ dxRules.push(
                refused to read the blood was refusing it on exactly the cases that
                have nothing else. A dry tap with MF-3 and 8% blood blasts used to
                leave this gate null. */
-            ['marrow blasts 5–19% and/or blood blasts 2–19%', function (f) {
-                return dxMdsIbBand(f, 5, DX_BLAST_AML, 2, DX_BLAST_AML);
-            }],
+            ['marrow blasts 5–19% and/or blood blasts 2–19%', dxMdsFBand],
             ['reticulin fibrosis MF-2 or MF-3', function (f) { return dxBandAtLeast(f.fibrosis.grade, 2); }],
-            dxGate.dysplasia,
-            dxGate.mdsCytopenia
+            dxMdsSoftDysplasia.asked,
+            dxMdsSoftCytopenia.asked
         ],
+        condition: dxMdsIbCondition(dxMdsFBand, '5–19', DX_BLAST_AML),
         excludes: [dxExcludeAmlDefining, dxExcludeBiTp53],
         supports: [
-            ['blasts 5–19% with MF-2/MF-3 fibrosis', 4, function (f) {
-                return dxMdsIbBand(f, 5, DX_BLAST_AML, 2, DX_BLAST_AML);
-            }],
+            ['blasts 5–19% with MF-2/MF-3 fibrosis', 4, dxMdsFBand],
+            /* +5, two more than its siblings, because here the grade is known and is the other
+               half of the definition. This is the subtype whose aspirate fails. */
+            dxMdsIbUncounted('increased or circulating blasts, marrow not counted, with MF-2/MF-3 fibrosis',
+                5, dxMdsFBand, function (f) { return dxBandAtLeast(f.fibrosis.grade, 2); }),
             ['multilineage dysplasia', 3, function (f) { return dxAtLeast(f.dysplasia.count, 2); }],
             /* "A characteristic finding is an increased number of megakaryocytes
                with a high degree of dysplasia" — so the megakaryocyte carries more
@@ -1189,19 +1465,20 @@ dxRules.push(
             dxMdsIbHighRiskCyto,
             dxMdsIbHighRiskGenes
         ],
-        expects: [dxMdsIbDysmeg],
+        expects: [dxMdsIbDysmeg, dxMdsSoftDysplasia.expected, dxMdsSoftCytopenia.expected],
         /* THE QUALIFIER IS RIGHT BUT THE BASE CATEGORY MOVES. MDS-F spans 5–19%
            blasts, and at 10–19% ICC's base category is MDS/AML rather than MDS
            with excess blasts — so a fixed string was wrong over half this rule's
            range. */
-        iccFor: function (f) {
-            return dxBlastAtLeast(f, DX_BLAST_ICC) === true
-                ? 'MDS/AML with fibrosis'
-                : 'MDS with excess blasts, with fibrosis';
-        },
+        ...dxMdsNames('MDS with increased blasts and fibrosis (MDS-F)', function (f) {
+            return dxIccMdsAml(f) ? 'MDS/AML with fibrosis' : 'MDS with excess blasts, with fibrosis';
+        }),
         diverges: function () { return true; },
-        divergence: 'ICC treats fibrosis as a qualifier on the blast-defined category, not a ' +
-            'separate entity; at 10–19% blasts that category is MDS/AML.',
+        divergence: function (f) {
+            return [dxMdsNoDysplasia(f) ? DX_MDS_NO_DYSPLASIA : '',
+                'ICC treats fibrosis as a qualifier on the blast-defined category, not a ' +
+                'separate entity; at 10–19% blasts that category is MDS/AML.'].filter(Boolean).join(' ');
+        },
         caution: function (f) { return [dxMdsIbCaution(f), dxMdsCaution()(f)].filter(Boolean).join(' '); },
         check: function (f) { return [dxMdsIbCheck(f), dxMdsCheck(f)].filter(Boolean).join(' '); }
     },
@@ -1214,7 +1491,7 @@ dxRules.push(
            well behind MDS-LB, which matters because these two are the pair the
            engine most often has to separate — hypoplastic MDS used to headline
            over MDS-LB purely by having one fewer way to be unsure. */
-        prior: 0,
+        prior: dxMdsPrior(-4),
         priorReason: 'hypoplastic MDS is 10-15% of MDS',
         who: 'MDS, hypoplastic (MDS-h)',
         icc: 'MDS, NOS with hypocellularity',
@@ -1230,11 +1507,14 @@ dxRules.push(
                minority of cases and must never acquire a cellularity clause. */
             dxGate.lowBlastsBoth,
             dxGate.myeloidOrMegDysplasia,
-            dxGate.mdsCytopenia
+            dxMdsSoftCytopenia.asked
         ],
+        expects: [dxMdsSoftCytopenia.expected],
+        condition: dxMdsCondition,
         excludes: [
             dxExcludeAmlDefining,
             dxExcludeBiTp53,
+            dxExcludeMdsAuerRods,
             ['del(5q) defines this case', dxMds5qTakesCase],
             ['SF3B1 defines this case', dxMdsSf3b1TakesCase]
         ],
@@ -1266,14 +1546,16 @@ dxRules.push(
                THE THRESHOLD WAS 3, WHICH IS A MIDPOINT THE CHAPTER NEVER STATES.
                Both of its numbers were sitting in the comment above the clause and
                neither was used; 3 is what you get by splitting the difference, and
-               splitting a difference is inventing a threshold. The two published
-               medians are the two rungs: below 3.7 is below what the other MDS types
-               run at, below 2.4 is at or under what this entity runs at. Disjoint
-               bands, so they cannot stack. */
-            ['white cell count below 3.7 ×10⁹/L (the other MDS types’ median)', 1, function (f) {
-                return dxAllOf([dxBelow(f.counts.wbc, 3.7), dxNot(dxBelow(f.counts.wbc, 2.4))]);
-            }],
-            ['white cell count below 2.4 ×10⁹/L (this entity’s own median)', 3, function (f) {
+               splitting a difference is inventing a threshold.
+
+               ONE POINT, AND ONE RUNG. Half of this entity is under 2.4 because that is
+               its median, and so is something like a quarter of every other type, whose
+               median is 3.7: twice as likely, which is one point. It was three, with a
+               second point for 2.4-3.7, where the two groups barely differ, and the
+               neutropenia that makes the count low was paid again in the registry. A
+               pancytopenia of 2.0 led with hypoplastic MDS before anybody had seen the
+               marrow. */
+            ['white cell count below 2.4 ×10⁹/L (this entity’s median)', 1, function (f) {
                 return dxBelow(f.counts.wbc, 2.4);
             }],
             /* "Patients are usually younger than those with other MDS types." This
@@ -1385,29 +1667,27 @@ dxRules.push(
     {
         id: 'mdsLB',
         family: 'mds',
-        /* THE RESIDUAL BOUND, and this rule is what it was written for.
+        /* "MDS-LB-SLD accounts for 15-20% of MDS cases, and MDS-LB-MLD for 30%" —
+           45-50% together, the commonest myelodysplastic neoplasm by some way, so
+           one doubling under the family.
 
-           "MDS-LB-SLD accounts for 15-20% of MDS cases, and MDS-LB-MLD for 30%" —
-           45-50% together, the commonest myelodysplastic neoplasm by some way, and
-           on prevalence alone it earns the top of the band at +2.
-
-           It does not get +2. MDS-LB is common BECAUSE it is what is left when
-           every defined type has been excluded, so its prevalence is an artefact
-           of its position in the algorithm rather than a fact about any marrow.
-           Paying it out in full would raise the residual category above the
-           specific ones on every case — the exact inversion dxResidualCategory
-           already exists to undo on the MPN side. So it is capped at the highest
-           prior among the entities it defers to (MDS-IB and MDS-SF3B1, both +1).
-           See DX_PRIOR_BAND in MarrowDxKernel.js. */
-        prior: 1,
-        priorReason: 'MDS-LB is 45-50% of MDS, capped as the residual category',
+           IT WAS CAPPED LEVEL WITH THE ENTITIES IT DEFERS TO, on the reasoning that
+           a leftover is common by construction. The cap is off. MDS-LB is what a
+           dysplastic marrow with low blasts IS until a karyotype or a panel says
+           otherwise, so while those are out it should lead at its real share; and
+           once MDS-5q, MDS-SF3B1 or MDS-biTP53 is shown, its own exclusions take it
+           off the list. See DX_PRIOR_BAND in MarrowDxKernel.js. */
+        prior: dxMdsPrior(-2),
+        priorReason: 'MDS-LB is 45-50% of MDS, the commonest type',
         who: 'MDS with low blasts (MDS-LB)',
         icc: null,   // filled per case: SLD vs MLD
         requires: [
             dxGate.lowBlastsBoth,
             dxGate.dysplasia,
-            dxGate.mdsCytopenia
+            dxMdsSoftCytopenia.asked
         ],
+        expects: [dxMdsSoftCytopenia.expected],
+        condition: dxMdsCondition,
         /* MDS-LB IS THE RESIDUAL CATEGORY. A case with a defining genetic
            abnormality is that entity, not this one — so the genetically defined
            categories exclude it outright rather than merely outscoring it.
@@ -1423,6 +1703,7 @@ dxRules.push(
            multi-hit clause stays a bare finding. */
         excludes: [
             dxExcludeAmlDefining,
+            dxExcludeMdsAuerRods,
             ['del(5q) defines this case', dxMds5qTakesCase],
             ['SF3B1 defines this case', dxMdsSf3b1TakesCase],
             ['multi-hit TP53 defines this case', function (f) { return f.genetics.tp53MultiHit; }],
@@ -1452,8 +1733,12 @@ dxRules.push(
                is a claim only once all three have been assessed. Multilineage is
                the safe direction: two dysplastic lineages are multilineage whatever
                the third turns out to be. */
-            ['single lineage dysplasia', 2, function (f) {
-                return f.dysplasia.count === 1 && f.dysplasia.assessed === 3;
+            /* PAID AT ONE LINEAGE WHETHER OR NOT THE OTHER TWO WERE READ. As evidence the
+               finding is that there IS dysplasia; whether it is single-lineage is a question
+               about the name, and whoFor asks it with all three assessed. An aspirate where
+               only the erythroid row had been filled in was earning nothing for it. */
+            ['dysplasia in one lineage', 2, function (f) {
+                return f.dysplasia.count === null ? null : f.dysplasia.count === 1;
             }],
             // Desirable: "hypercellular bone marrow for age". "The bone marrow is
             // usually hypercellular", so this is likelihood and not a gate restated.
@@ -1505,35 +1790,8 @@ dxRules.push(
            SF3B1-MUTATED CASES CANNOT REACH HERE AT ALL: mdsLB excludes them
            outright as the residual category, so this can never quietly rename the
            entity that supersedes it. */
-        whoFor: function (f) {
-            const wildtype = f.genetics.sf3b1 === false;
-            const fifteen = dxAtLeast(f.ringSideroblasts.pct, 15) === true;
-            if (f.ringSideroblasts.state === 'present' && (wildtype || fifteen)) {
-                return 'MDS with low blasts and ring sideroblasts (MDS-LB-RS)';
-            }
-            /* THE BOX'S TWO NAMED SUBTYPES, and they are named here rather than
-               split into two rules: SLD and MLD share every gate and differ only
-               in a lineage count, so a split would double four gates, put two
-               near-identical cards on screen, and ask the engine to rank a
-               distinction that is arithmetic. Same floor-versus-count asymmetry as
-               the supports — MLD is safe on two, SLD is a claim only at three. */
-            if (dxAtLeast(f.dysplasia.count, 2) === true) {
-                return 'MDS with low blasts and multilineage dysplasia (MDS-LB-MLD)';
-            }
-            if (f.dysplasia.count === 1 && f.dysplasia.assessed === 3) {
-                return 'MDS with low blasts and single-lineage dysplasia (MDS-LB-SLD)';
-            }
-            return 'MDS with low blasts (MDS-LB)';
-        },
-        iccFor: function (f) {
-            if (dxAtLeast(f.dysplasia.count, 2) === true) {
-                return 'MDS, NOS with multilineage dysplasia';
-            }
-            if (f.dysplasia.count === 1 && f.dysplasia.assessed === 3) {
-                return 'MDS, NOS with single lineage dysplasia';
-            }
-            return 'MDS, NOS';
-        },
+        whoFor: dxWhoMdsLb,
+        iccFor: dxIccMdsNos,
         /* A divergence of NAME and not of criteria, which is the useful thing to
            say: the diagnosis line prints both names, and the reader should know
            there is nothing to reconcile between them. */
@@ -1546,13 +1804,8 @@ dxRules.push(
             /* MEGALOBLASTOID CHANGE ON ITS OWN DOES NOT ESTABLISH DYSERYTHROPOIESIS
                — the chapter says so in as many words — and it is the morphologic
                signature of the very deficiency the fourth essential criterion asks
-               to be excluded. The app currently admits it as an erythroid
-               dysplastic descriptor like any other, so a marrow whose only
-               erythroid finding is megaloblastoid change satisfies the dysplasia
-               gate on the one feature that cannot satisfy it. Said here rather
-               than fixed in the vocabulary because the fix belongs in
-               MarrowFindings.js and would touch every rule that reads dysplasia —
-               see the open item in docs/diagnosis.md. */
+               to be excluded. findingDysplasia leaves the lineage open on it, so this
+               rule stays on the list with its dysplasia gate unanswered and says why. */
             if (f.dysplasia.erythroid.features.length === 1 &&
                 f.dysplasia.erythroid.features[0] === 'megaloblastoid') {
                 notes.push('Megaloblastoid change alone does not establish dyserythropoiesis; ' +

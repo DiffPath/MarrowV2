@@ -14,7 +14,8 @@ observers; the ET-versus-prefibrotic-PMF morphologic call reproduces at **kappa 
 hematopathologists reaching full consensus on **13%** of non-fibrotic trephines (*Haematologica*
 2012;97:360). Weighting the two alike would assert a confidence the reference standard does not have.
 So `MF ≥ 2` is a hard exclusion of ET and prefibrotic PMF and a requirement of overt PMF, while every
-megakaryocyte feature is a support point.
+megakaryocyte feature only scores, for or against. Atypia described as absent costs both PMF stages 4
+points and makes their comment conditional (`dxPmfSoftMegakaryocytes`, `dxPmfCondition`).
 
 **THE CML RULE WAS SCORED OFF HALF A PARAGRAPH, AND THE HALF IT KEPT WAS THE NEGATIVE ONE.** Worth
 knowing before reading any other rule written the same way. The chapter's histopathology opens:
@@ -65,6 +66,21 @@ cases with no blood count. Prefibrotic PMF's hypercellularity and myeloid predom
 +1, and its leukocytosis and anemia points moved to ET's side of the pair: they separate PMF from ET,
 not from the reactive marrow they were letting it lead.
 
+**Third pass (2026-12), in the likelihood review** (`docs/diagnosis.md`), again against the reactive marrow:
+
+| finding | was | now |
+|---|---|---|
+| no leukocytosis (`expects`) | −3 | **−5** |
+| neither leukocytosis nor thrombocytosis | *nothing* | **−3** |
+| WBC below 25 ×10⁹/L | *nothing* | **−2** |
+| basophils ≥ 1.0 ×10⁹/L | *nothing* | **+3** |
+| thrombocytosis / thrombocytopenia | *nothing* | **+3 / −2** |
+| a karyotype without t(9;22) / resulted with none recorded | *nothing* | **−5 / −2** |
+| *JAK2*, *CALR* or *MPL* mutation | *nothing* | **−2** |
+| marrow blasts ≥ 10% / ≥ 20% | *nothing* | **−1 / −2** |
+
+The karyotype stands in for BCR::ABL1, whose row is off screen.
+
 **PV and ET were re-read the same way, and each turned up the identical shapes.**
 
 *Polycythaemia vera.* Its `expects` label promised panmyelosis and its predicate tested cellularity
@@ -84,6 +100,11 @@ than the threshold does. The chapter also **retires one open question and leaves
 footnote b's waiver wording is now confirmed verbatim, while the ICC criterion-ordering divergence
 is untouched, because a WHO chapter says nothing about ICC.
 
+Since then: the erythrocytosis rungs are +5 and +6; *JAK2* is `expects` [+4, −5], because a
+panel negative for V617F and exon 12 leaves next to no PV; and the JAKPOT rule (red cells above 6.45, platelets above 350 or neutrophils above 6.2) is [+1, −3]
+and has taken over neutrophilia's point. Left shift is gone. On a CBC alone, PV leads when the threshold is
+met and JAKPOT is positive.
+
 *Essential thrombocythaemia.* Its driver clause was **scored twice in one rule** — `expects` at +1
 and `supports` at +4 both reading `f.drivers.anyDriver`, so a driver-positive ET took +5 for one
 finding. The `expects` `for` is now 0, which the doctrine reaches independently: that predicate's
@@ -101,9 +122,9 @@ exists for, so both carry +4 and the margin is untouched.
 **The magnitude ladder is the first one in the registry**, and it is why the ladder mechanism exists:
 a count of 12 and a count of 300 were the same finding. The three rungs overlap deliberately and
 `dxCollapseLadders` keeps the strongest, so a WBC of 120 scores +4 once and shows the two lower rungs
-as suppressed. **CNL carries no weight there on purpose** — it is the one other entity defined by the
-height of the white count, and its chapter has not been pasted; weighting it from recollection beside
-a CML figure read from source is the uneven-migration bias `docs/diagnosis.md` warns about.
+as suppressed. **CNL carries no weight there on purpose**: the height of the white count is its gate.
+*CSF3R* T618I is what identifies it (+8, against a prior of −8). The top two rungs also argue against the
+reactive and boundary categories, and WBC ≥ 25 argues against ET and prefibrotic PMF.
 
 **`dxUnresolvedPair()` makes "unresolved" a first-class answer.** When ET and prefibrotic PMF are both
 live and within `DX_UNRESOLVED_MARGIN` (2) of each other, both carry a `caution` saying the
@@ -143,8 +164,9 @@ and the rule had it inverted by omission: the driver was a `+4` support and *no 
 so a **reactive thrombocytosis** — every study resulted and negative, marrow bland — met every gate
 ET had and landed `supported`. A confident call of ET on the commonest cause of a platelet count
 over 450. It is now an `expects` clause reading "a driver mutation, or in its absence a clonal
-marker", at `for: 1 / against: −4`: low `for` because ~90% of ET meets it, heavy `against` because
-failing it means no driver **and** no clonal marker at once.
+marker", at `for: 0 / against: −4`: nothing `for` because the driver has its own +4, heavy `against`
+because failing it means no driver **and** no clonal marker at once. Both PMF stages take the same charge
+(`DX_MPN_NO_CLONE_POINTS`): when only ET did, a negative panel ranked prefibrotic PMF above it.
 
 **The minor criterion's second arm is unanswerable here, and that is a recorded gap.** "Exclusion
 of reactive thrombocytosis" is a clinical judgement the template collects nothing for — no iron
@@ -175,6 +197,9 @@ most justifies a registry keyed by input rather than by entity:
 |---|---|---|---|---|
 | MF-2/MF-3 | hard exclusion | hard exclusion | **neutral** (~30% at diagnosis) | **−3** (post-PV MF) |
 | MF-1 | **−1** ("very rarely" in the criterion) | 0 (where the entity lives) | — | — |
+
+Outside this family MF-2/3 is +4 for MDS-F; −2 for AML (0 for *RBM15::MRTFA*), CMML and no neoplasm; and −3
+for ICUS, CCUS and CHIP.
 
 MF-1 is a separate entry rather than a rung on a ladder: its predicate is *grade 1 and not ≥ 2*, so
 the two can never both fire and there is nothing to collapse. Note that ET's two sentences about
@@ -261,8 +286,9 @@ reactive bone marrow fibrosis" is a clinical exclusion (footnote d — infection
 hairy cell leukaemia and other lymphoid neoplasms, metastatic malignancy, toxic myelopathy) that this
 app records nothing about. Since `dxAnyOf` is false only when everything is false, a permanently null
 limb makes the criterion **unfailable** — met on a driver or any other clonal marker, unknown
-otherwise. A triple-negative fibrotic case now ranks first at 6 points in bucket `pending`, with that
-one criterion listed as outstanding and the secondary-causes caution finally reachable.
+otherwise. A triple-negative fibrotic case still ranks first, in bucket `incomplete`, with that one
+criterion listed as outstanding and the secondary-causes caution finally reachable. One MF-3 marrow with
+atypical clusters scores 12 with a driver, 6 with another clone and 4 with neither.
 
 **Another clonal marker** is any somatic variant or any clonal cytogenetic abnormality. Footnote c's
 gene list (*ASXL1, EZH2, TET2, IDH1, IDH2, SRSF2, SF3B1*) is prefixed "e.g." — an illustration of

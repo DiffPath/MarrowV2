@@ -151,7 +151,7 @@ function dxCmmlIccAlternative(f) {
     ]);
     const feature = dxAnyOf([
         f.dysplasia.any,
-        dxAtLeast(f.blasts.marrow, DX_CMML_ICC_BLAST_BM),
+        dxMarrowBlastAtLeast(f, DX_CMML_ICC_BLAST_BM),
         dxAtLeast(f.blasts.blood, DX_CMML_ICC_BLAST_PB)
     ]);
     return dxAllOf([count, feature === false ? null : feature]);
@@ -252,12 +252,9 @@ function dxCmmlSupportText(f) {
     const parts = [];
 
     if (f.dysplasia.any === true) {
-        const named = [];
-        if (f.dysplasia.erythroid.atLeast10) named.push('erythroid');
-        if (f.dysplasia.myeloid.atLeast10) named.push('granulocytic');
-        if (f.dysplasia.megakaryocytic.atLeast10) named.push('megakaryocytic');
-        parts.push(named.length ? `${dxCap(addCommas(named))} dysplasia is present.`
-            : 'Dysplasia is present.');
+        const lines = dxDysplasticLines(f);
+        if (lines.rings) parts.push(lines.rings);
+        if (lines.named.length) parts.push(`${dxCap(addCommas(lines.named))} dysplasia is present.`);
     }
 
     /* THE SAME SOURCE THE CRITERION IS READ FROM, band and all — in the
@@ -309,7 +306,7 @@ function dxCmmlDivergence(f) {
             'none is recorded.');
     }
 
-    if (f.dysplasia.any === false && dxAtLeast(f.blasts.marrow, DX_CMML_ICC_BLAST_BM) !== true) {
+    if (f.dysplasia.any === false && dxMarrowBlastAtLeast(f, DX_CMML_ICC_BLAST_BM) !== true) {
         notes.push('Without CMML marrow findings, ICC would consider CMUS, or CCMUS if cytopenic.');
     }
 
@@ -416,27 +413,19 @@ dxRules.push(
            and several times MDS-5q's 0.1, so it is a common entity in absolute
            terms and much the commonest of the MDS/MPN overlaps.
 
-           INCIDENCE, NOT SHARE OF ITS FAMILY, and the distinction matters here in
-           a way it does not inside the MDS block. "45% of MDS" and "45% of MDS/MPN"
-           are not comparable quantities, and the candidates this rule competes
-           with on a real case are mostly myelodysplastic.
+           Against MDS's 4.2 that is about a tenth as common, which is -4 on
+           DX_PRIOR_BAND. It was 0, level with a clonal cytopenia, and a bland marrow
+           with a reactive monocytosis was CMML in every such case: in primary care
+           about 0.1% of people with a sustained monocytosis turned out to have it
+           (Christensen, Eur J Haematol 2023;110:362).
 
-           BUT CASES PER 100 000 IS NOT THE CURRENCY EITHER, WHICH IS WHAT THIS NOTE
-           USED TO CLAIM. A general-population incidence and a share-of-family are
-           both wrong for the same reason: neither is the share of MARROWS REACHING
-           THIS DIFFERENTIAL, which is what a prior in this table means and what
-           DX_PRIOR_BAND now states. The currency argument is the one that put CML
-           at the top of the band on 1-2 per 100 000, above every myelodysplastic
-           neoplasm and above a cytopenia with a clone.
-
-           Read on the right denominator CMML lands at 0. It is uncommon in the
-           population and much the commonest of the MDS/MPN overlaps, but it is also
-           a diagnosis nobody makes without a marrow, so its share of marrow practice
-           is higher than 0.35-0.51 per 100 000 suggests and lower than the
-           myelodysplastic neoplasms it is ranked against. */
-        prior: 0,
-        priorReason: 'CMML incidence is 0.35-0.51 per 100 000 person-years; the commonest ' +
-            'MDS/MPN overlap, below the myelodysplastic neoplasms in marrow practice',
+           THE AGE TIER REPLACES TWO SUPPORTS, "age 70 or over" and "male". "Median
+           age at diagnosis 71-76 years" is also the age of the marrows it competes
+           with, MDS and CCUS above all, so being old says nothing for CMML; being
+           under 50 says a good deal against it. The sex ratio is MDS's too. */
+        prior: function (f) { return f.age !== null && f.age < 50 ? -6 : -4; },
+        priorReason: 'CMML incidence is 0.35-0.51 per 100 000 person-years, about a tenth of MDS; ' +
+            'rare under 50',
         family: 'overlap',
         who: 'Chronic myelomonocytic leukemia (CMML)',
         /* The two classifications NAME the entity identically and both revised it
@@ -480,6 +469,23 @@ dxRules.push(
                mutation burden progress rapidly. dxExcludeAmlDefining carries both
                that and the defining karyotypes. */
             dxExcludeAmlDefining
+        ],
+        /* THE DESIRABLE CRITERIA AS EVIDENCE. The gate above asks for as many of them as the
+           box needs at this count, and at 1.0 or more it cannot be refused, because the flow
+           study nobody records could be the one that is met. So a marrow failing both of the
+           other two passed it free, and CMML led monocytoses with a normal blood count, an
+           unremarkable marrow and a negative panel: the reactive monocytosis it is most often
+           confused with (Christensen, Eur J Haematol 2023;110:362).
+
+           Each is charged only when absent. Dysplasia "is present to varying degrees" in the
+           granulocytes and "common" in the megakaryocytes. Mutations are found "in as many as
+           91.8% of patients", so a negative panel with a normal karyotype leaves one case in
+           twelve. "Most patients present with anaemia", and ICC asks every case for a
+           cytopenia while allowing that a few, usually early, have none. */
+        expects: [
+            ['dysplasia in >=1 lineage', 0, -3, function (f) { return f.dysplasia.any; }],
+            ['a clonal abnormality', 0, -4, dxCmmlClonal],
+            ['at least one cytopenia', 0, -1, function (f) { return f.cytopenia.any; }]
         ],
         /* THE LIKELIHOOD LADDER. Everything below the defining criterion is a
            frequency or a demographic the chapter publishes, never a criterion said
@@ -571,16 +577,7 @@ dxRules.push(
             /* Splenomegaly is the commonest site of extramedullary disease and is
                concentrated in the proliferative subtype. */
             ['palpable splenomegaly', 1, function (f) { return f.clinical.splenomegaly; }],
-            /* THE DEMOGRAPHICS, which are what a likelihood ladder is for and what
-               the criteria cannot supply: median age at diagnosis 71-76 years, and
-               a male predominance of 1.6-2.6:1 across four series. Neither
-               discriminates strongly on its own, hence a point each. */
-            ['age ≥70 (median at diagnosis 71–76 years)', 1, function (f) {
-                return f.age === null ? null : f.age >= 70;
-            }],
-            ['male (M:F 1.6–2.6:1)', 1, function (f) {
-                return f.clinical.sex === null ? null : f.clinical.sex === 'male';
-            }],
+
             /* "An increased number of megakaryocytes may be seen in some cases, but
                megakaryocyte clustering is not a prominent feature." Dense
                clustering is the prefibrotic-PMF pattern and argues for that
@@ -647,16 +644,14 @@ dxRules.push(
     {
         id: 'mdsMpnSf3b1T',
         family: 'overlap',
-        /* NO PRIOR, AND THAT IS A FINDING RATHER THAN AN OMISSION. The entity's
-           own chapter is now pasted (docs/who/mdsmpn-sf3b1t.md, with Box 2.21)
-           and gives a median age of 68-75 and a slight female predominance — but
-           still no incidence and no share of the family, so there is still no
-           number to set a prior from.
-
-           Left at the default 0 rather than guessed. It is the entity most
-           enriched by the `expects` work so far, so a fabricated prior on top
-           would compound the coverage bias instead of correcting it — see the
-           note on dxLikelihoodAudit's coverage count. */
+        /* A PRIOR WITHOUT A PUBLISHED FIGURE, and the reason says so. The chapter
+           (docs/who/mdsmpn-sf3b1t.md) gives a median age of 68-75 and a slight
+           female predominance but no incidence and no share. It used to be left at 0
+           rather than guessed, but 0 IS a guess, and on this scale it says "as common
+           as CCUS". What is known is an ordering: every report calls it rare, and it
+           is much rarer than CMML, the overlap that has been counted. */
+        prior: -7,
+        priorReason: 'a rare overlap with no published incidence; placed well below CMML by judgment',
         who: 'MDS/MPN with SF3B1 mutation and thrombocytosis (MDS/MPN-SF3B1-T)',
         icc: 'MDS/MPN with SF3B1 mutation and thrombocytosis',
         /* THE MUTATION IS IN THE ENTITY'S OWN NAME, in both classifications, so
@@ -709,7 +704,11 @@ dxRules.push(
            mutation had not even been looked for. See the asymmetry note in
            MarrowDxKernel.js's rule-shape block. */
         expects: [
-            ['anemia with dyserythropoiesis', 1, -4, function (f) { return f.cytopenia.anemia; }]
+            ['anemia with dyserythropoiesis', 1, -4, function (f) { return f.cytopenia.anemia; }],
+            /* THE FINDING THAT SEPARATES THIS FROM ET BEFORE THE SEQUENCING, and it was worth
+               two points, half of what MDS-SF3B1 pays for the same count. WHO requires it
+               outright. -3 and not a gate because ICC does not. */
+            ['ring sideroblasts >=15%', 4, -3, function (f) { return dxRingsAtLeast(f, 15); }]
         ],
         /* THE SECOND AND THIRD EXCLUSIONS ARE BOX 2.21's OWN "to be excluded"
            list, added when the chapter was pasted: myeloid neoplasms with a
@@ -726,9 +725,12 @@ dxRules.push(
             }]
         ],
         supports: [
-            ['SF3B1 with thrombocytosis is the defining combination', 4, function (f) {
-                return dxAllOf([f.genetics.sf3b1, f.counts.thrombocytosis]);
-            }],
+            /* THE TWO HALVES OF THE NAME, PAID SEPARATELY. As one clause worth +4 for the
+               combination, neither half counted until the panel was back, so a sideroblastic
+               anemia with 640 platelets was ET or prefibrotic PMF, which are paid four for
+               the platelets alone. The thrombocytosis is in the registry with theirs; the
+               mutation is worth what it is on MDS-SF3B1. */
+            ['SF3B1 is a defining mutation', 6, function (f) { return f.genetics.sf3b1; }],
             /* The co-mutation is the mechanism, not a coincidence: JAK2 drives the
                proliferative half (the thrombocytosis) and SF3B1 the dysplastic half
                (the ring sideroblasts and the anemia). It is present in 50-65% of
@@ -743,7 +745,6 @@ dxRules.push(
             ['co-mutated MPL or CALR, the box\'s alternative to JAK2', 2, function (f) {
                 return dxAnyOf([f.drivers.mpl, f.drivers.calr]);
             }],
-            ['ring sideroblasts >=15%', 2, function (f) { return dxAtLeast(f.ringSideroblasts.pct, 15); }],
             ['erythroid dysplasia', 2, function (f) { return f.dysplasia.erythroid.atLeast10; }]
         ],
         diverges: function () { return true; },

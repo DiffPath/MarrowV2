@@ -84,9 +84,13 @@ const dysplasticDescriptors = {
                 'multinucleation', 'megaloblastoid', 'karyorrhexis', 'blastVacuolated'],
     myeloid: ['hypogranularForms', 'monolobatedForms', 'hyposegmentedForms', 'pseudoPelgerHuet',
               'hypersegmentedForms', 'pseudoChediakHigashi', 'smallSize', 'blastAuerRods'],
+    /* HYPERSEGMENTED MEGAKARYOCYTES ARE NOT ON THE TABLE, which has hypolobation, multiple
+       separate nuclei and micromegakaryocytes. "Deeply lobed and hypersegmented
+       (staghorn-like) nuclei" are essential thrombocythemia's (docs/who/mpn-et.md), whose
+       chapter goes on "dysplastic changes should not be present in any lineage". Both keys
+       came from the original app's list and gave that marrow a dysplastic lineage. */
     megakaryocytic: ['widelySeparatedNuclearLobes', 'separationNuclearLobes', 'multinucleation',
-                     'hypolobatedForms', 'smallHypolobated', 'micromegakaryocytes',
-                     'largeHypersegmented', 'hypersegmentedForms']
+                     'hypolobatedForms', 'smallHypolobated', 'micromegakaryocytes']
 };
 
 /* WHICH DESCRIPTORS MEAN AUER RODS — the same kind of clinical judgement as
@@ -394,19 +398,54 @@ function findingLineage(group, stopId, pctId, lineage, specimen) {
              basis: basis, specimen: specimen };
 }
 
+/* TWO CORRECTIONS TO THE ERYTHROID ROW, both from the classification's own text.
+
+   MEGALOBLASTOID CHANGE ALONE IS NOT DYSERYTHROPOIESIS. Table 2.10 lists it, and the MDS-LB
+   chapter qualifies it: "Megaloblastic changes are common but by themselves are insufficient
+   to establish dyserythropoiesis" (docs/who/mds-lb.md). Read as dysplasia, it made a B12
+   deficiency MDS and removed "idiopathic" and "no neoplasm" from the list outright. The
+   question stays OPEN, not answered no: the precursors are abnormal and MDS is not shown.
+   Hypersegmented neutrophils are the other half of the same picture, so on their own beside
+   it they stay open too. A typed percentage is the reader's count of dysplastic cells and
+   decides it.
+
+   RING SIDEROBLASTS ARE DYSERYTHROPOIESIS (Table 2.10), and they are counted on the iron
+   stain, where the erythroid row cannot see them. At 15%, the figure accepted in place of an
+   SF3B1 result, they answer the question even beside an "unremarkable" chip, which is about
+   the Wright-Giemsa morphology. `basis` says so, so a comment can name the sideroblasts and
+   not claim a dysplasia the aspirate section says is absent. */
+function findingSoleFeature(lineage, key) {
+    return lineage.pct === null && lineage.features.length === 1 && lineage.features[0] === key;
+}
+
+function findingReopen(lineage) { lineage.atLeast10 = null; lineage.basis = null; }
+
 function findingDysplasia() {
     const eryth = findingLineage('aspErythDesc', 'aspErythDescUnremarkable', 'aspErythDysPct', 'erythroid', 'aspirate');
     const myeloid = findingLineage('aspMyeloidDesc', 'aspMyeloidDescUnremarkable', 'aspMyeloidDysPct', 'myeloid', 'aspirate');
     const mega = findingLineage('aspMegDesc', 'aspMegDescUnremarkable', 'aspMegaDysPct', 'megakaryocytic', 'aspirate');
 
-    /* The core can answer for megakaryocytes when the aspirate could not — a dry
-       or paucicellular aspirate is exactly when the section carries the
-       morphology. Only consulted when the aspirate said nothing at all. */
-    if (mega.atLeast10 === null) {
-        const core = findingLineage('coreMegDesc', 'coreMegDescUnremarkable', null, 'megakaryocytic', 'core');
-        if (core.atLeast10 !== null) return summariseDysplasia(eryth, myeloid, core);
+    const rings = findingRingSideroblastPct();
+    const megaloblastoid = findingSoleFeature(eryth, 'megaloblastoid');
+    if (megaloblastoid) {
+        findingReopen(eryth);
+        if (findingSoleFeature(myeloid, 'hypersegmentedForms')) findingReopen(myeloid);
     }
-    return summariseDysplasia(eryth, myeloid, mega);
+    if (rings !== null && rings >= 15 && eryth.atLeast10 !== true) {
+        eryth.atLeast10 = true;
+        eryth.basis = 'ring sideroblasts';
+    }
+
+    /* THE CORE ANSWERS FOR MEGAKARYOCYTES where the aspirate said nothing, and where it shows
+       a dysplasia the aspirate did not. "Megakaryocytic dysplasia is readily apparent in bone
+       marrow sections, and both biopsy (or clot) and aspirate specimens should be evaluated"
+       (docs/who/mds-lb.md), and a smear may carry only a handful of them, so its
+       "unremarkable" does not take back what the section shows. A typed percentage is a
+       count and stands. */
+    const core = findingLineage('coreMegDesc', 'coreMegDescUnremarkable', null, 'megakaryocytic', 'core');
+    const fromCore = mega.atLeast10 === null ? core.atLeast10 !== null
+        : mega.basis === 'assessed' && core.atLeast10 === true;
+    return summariseDysplasia(eryth, myeloid, fromCore ? core : mega);
 }
 
 function summariseDysplasia(erythroid, myeloid, megakaryocytic) {
@@ -426,7 +465,11 @@ function summariseDysplasia(erythroid, myeloid, megakaryocytic) {
         /* Is there dysplasia anywhere? true as soon as one lineage says so; false
            only when every lineage was assessed and none did; null while any
            lineage is still unassessed and none is positive. */
-        any: positive.length ? true : (known.length === 3 ? false : null)
+        any: positive.length ? true : (known.length === 3 ? false : null),
+        /* The deficiency picture: megaloblastoid change, and no dysplasia established in any
+           lineage. False once the erythroid line was read and shows something else. */
+        megaloblastoidOnly: positive.length ? false
+            : (erythroid.state === null ? null : findingSoleFeature(erythroid, 'megaloblastoid'))
     };
 }
 
@@ -460,9 +503,9 @@ function findingBlastPct(s) {
 
 /* PLASMA CELLS — the marrow's two questions: how many, and are they clonal.
 
-   "How many" follows the blast pattern exactly: the counted aspirate percentage
-   first, CD138 on sections as the substitute when there is no count (low end of
-   a range, like CD34). "Increased" is a separate, semiquantitative fact — the
+   "How many" is the higher of the counted aspirate percentage and CD138 on
+   sections (low end of a range, like CD34), unlike the blasts, where the count
+   comes first. "Increased" is a separate, semiquantitative fact — the
    core's chip and the CD138 select both state it outright — and is NOT derived
    from the percentage: the classifications put no number on "increased", and
    MGUS sits below 10% while still being an increase over the 0-1% of a normal
@@ -474,12 +517,16 @@ function findingPlasma() {
     let pct = asp.percents.plasma === undefined ? null : asp.percents.plasma;
     let basis = pct === null ? null : 'counted';
 
-    if (pct === null) {
-        const cd138 = findingFirst(stainPercent('coreIhc', 'cd138'), stainPercent('clotIhc', 'cd138'));
-        if (cd138) {
-            pct = findingNumber(String(cd138.value).split('-')[0]);
-            basis = cd138.range ? 'cd138Range' : 'cd138';
-        }
+    /* THE HIGHER OF THE TWO. "Bone marrow plasma cell percentage should preferably be estimated
+       from a core biopsy specimen; in case of a disparity between the aspirate and core biopsy,
+       the highest value should be used" (IMWG criteria, Rajkumar, Lancet Oncol 2014;15:e538).
+       The count used to answer alone, so 6% on a patchy aspirate beside 25% by CD138 came out as
+       MGUS. */
+    const cd138 = findingFirst(stainPercent('coreIhc', 'cd138'), stainPercent('clotIhc', 'cd138'));
+    const cd138Pct = cd138 ? findingNumber(String(cd138.value).split('-')[0]) : null;
+    if (cd138Pct !== null && (pct === null || cd138Pct > pct)) {
+        pct = cd138Pct;
+        basis = cd138.range ? 'cd138Range' : 'cd138';
     }
 
     const core = findingFromToggle('corePlasma', ['increased'], ['adequate']);
@@ -545,6 +592,54 @@ function findingAuerRods() {
     return found ? true : null;
 }
 
+/* A blast descriptor named on either smear. TRUE OR NULL, NEVER FALSE, for the reason
+   Auer rods are: the list offers no negative, so an unnamed feature is silence.
+   `share` marks the ones that only mean something in more than a stray cell, where a
+   "Rare" chip says it was not. */
+function findingBlastFeature(key, share) {
+    const groups = ['aspBlastDesc', 'pbBlastDesc'].filter(function (group) {
+        return descriptorSelected(group).indexOf(key) !== -1;
+    });
+    if (!share) return groups.length ? true : null;
+    return groups.some(function (group) {
+        return toggleGroupValue(descriptorQualGroup(group, key)) !== 'rare';
+    }) ? true : null;
+}
+
+/* WHAT HAS BEEN SAID OF THE MARROW'S BLASTS, as the [low, high] band the gates read. A
+   count is a band of itself. Where nobody counted, the aspirate chip, a CD34 or CD117
+   result and the core's "increased blasts" answer the question most of the rule table
+   asks, whether they are under 5%, and leave 10% and 20% open. None of the four reached a
+   rule: a dry tap whose CD34 "highlights increased blasts" was led by MDS with LOW blasts.
+
+   AN INCREASE OUTRANKS A "NOT INCREASED". The smear and the stain see different cells:
+   "about 80%" of NPM1-mutated leukemias have "an absence of CD34 expression"
+   (docs/who/aml-npm1.md) and so do hypergranular promyelocytes, so a bland section does
+   not take back what the smear shows. */
+function findingBlastBand(pct) {
+    if (pct !== null) return [pct, pct];
+    const said = [
+        findingFromToggle('aspBlast', ['increased'], ['adequate']),
+        findingStainSays('cd34', ['Increased'], ['Not increased']),
+        findingStainSays('cd117', ['Increased blasts'], []),
+        descriptorChecked('coreMEDesc', 'coreIncreasedBlasts') ? true : null
+    ];
+    if (said.indexOf(true) !== -1) return [5, 100];
+    return said.indexOf(false) !== -1 ? [0, 4.9] : null;
+}
+
+/* BLASTS IN THE BLOOD ON ONE SCALE: 0 none, 1 rare or under 2%, 2 occasional or 2-4%, 3
+   frequent or 5% and over. The cuts are the percentages both classifications use for the
+   blood. The chip's words are placed beside them and never turned into a number, so a gate
+   that asks for a percentage is not answered by one. "Present" does not say how many. */
+const CIRCULATING_BLAST_CHIP = { No: 0, Present: 1, Rare: 1, Occasional: 2, Frequent: 3 };
+
+function findingCirculatingBlasts(pct) {
+    if (pct !== null) return pct >= 5 ? 3 : (pct >= 2 ? 2 : (pct > 0 ? 1 : 0));
+    const level = CIRCULATING_BLAST_CHIP[toggleGroupValue('pbBlast')];
+    return level === undefined ? null : level;
+}
+
 function findingBlasts() {
     const asp = aspCounter.readStats();
     const pb = bloodCounter.readStats();
@@ -570,10 +665,17 @@ function findingBlasts() {
         }
     }
 
+    /* The laboratory's own manual differential where the blood was not counted here. */
+    const counted = findingBlastPct(pb);
+    const blood = findingFirst(counted, findingCbcNumber('Blasts'));
+
     return {
         marrow: marrow,
         marrowBasis: basis,
-        blood: findingBlastPct(pb),
+        marrowBand: findingBlastBand(marrow),
+        blood: blood,
+        bloodBasis: blood === null ? null : (counted === null ? 'laboratory' : 'counted'),
+        circulating: findingCirculatingBlasts(blood),
         /* Whether the percentages above are known to include the promonocytes.
            Not a criterion — a fact about the count, which is why it is reported
            rather than gated: a comment that quotes a blast percentage in a
@@ -582,13 +684,47 @@ function findingBlasts() {
         /* The one blast morphology with a classification consequence of its own.
            See findingAuerRods(): true or null, never false. */
         auerRods: findingAuerRods(),
+        /* The blast morphology that points at one AML type. Each is a correlate and
+           never a criterion; the weights and their sources are at the rules. */
+        auerBundles: findingBlastFeature('blastAuerBundles'),
+        hypergranular: findingBlastFeature('blastHypergranular'),
+        bilobed: findingBlastFeature('blastBilobedNuclei'),
+        cupLike: findingBlastFeature('blastCupLike', true),
+        monocytoid: findingBlastFeature('blastMonocytoid'),
+        /* PROMYELOCYTES ARE NOT ADDED TO THE BLASTS, though in APL they count as them
+           ("considered equivalent to blasts in terms of blast enumeration"): that is
+           true of the abnormal promyelocyte only, and the counter has one key. The APL
+           rule adds them for itself. */
+        promyelocytes: asp.percents.promyelo === undefined ? null : asp.percents.promyelo,
         counted: asp.denominator > 0,
         countedCells: asp.denominator,
-        target: asp.target,
-        /* The aspirate's own chip, which is an opinion rather than a count and is
-           kept separate from one. Its "not increased" value is spelled `adequate`
-           (aspIncreased in MarrowAsp.js), not `notIncreased`. */
-        claimedIncreased: findingFromToggle('aspBlast', ['increased'], ['adequate'])
+        target: asp.target
+    };
+}
+
+/* ----------------------------------------------------------------------------
+   THE BLOOD SMEAR, where it says something about a line the marrow has not answered
+
+   Both are TRUE OR NULL: a dropdown has no "none of these". A "rare" cell is not the
+   finding, since a normal smear has the odd one of either.
+
+   HYPERSEGMENTED NEUTROPHILS ARE LEFT OUT of the dysplastic four. Table 2.10 lists them, and
+   in blood they are vitamin B12 deficiency's first. */
+const BLOOD_DYSGRANULOPOIESIS = ['pseudoPelgerHuet', 'hyposegmentedForms', 'hypogranularForms',
+    'pseudoChediakHigashi'];
+const BLOOD_TEARDROPS = ['teardropCells', 'teardropForms'];
+
+function findingOnSmear(group, keys) {
+    return keys.some(function (key) {
+        return descriptorChecked(group, key) &&
+            toggleGroupValue(descriptorQualGroup(group, key)) !== 'rare';
+    }) ? true : null;
+}
+
+function findingBloodSmear() {
+    return {
+        dysgranulopoiesis: findingOnSmear('pbNeutDesc', BLOOD_DYSGRANULOPOIESIS),
+        teardrops: findingOnSmear('pbAnisoDesc', BLOOD_TEARDROPS)
     };
 }
 
@@ -955,6 +1091,11 @@ function findingMaxVaf(variants) {
 /* `sex` is needed for ONE question only — the X-linked half of the clone-size
    threshold above — and is passed in rather than read here, so this file keeps its
    one reader per fact. Defaulted so a caller that has no sex still works. */
+/* Where a heterozygous TP53 mutation's fraction stops being explicable without loss of
+   the other allele: "A TP53 VAF of > 49% may be regarded as presumptive (not definitive)"
+   (docs/who/mds-bitp53.md). A presumption, so nothing gates on it. */
+const TP53_PRESUMPTIVE_VAF = 49;
+
 function findingGenetics(sex) {
     const karyotype = ancStudyStatus('ancKaryotypeStatus');
     const ngs = ancStudyStatus('ancNgsStatus');
@@ -972,14 +1113,28 @@ function findingGenetics(sex) {
     const tp53Variants = findingGeneVariants('TP53');
     const del17p = cyto('del17p');
 
+    /* ONE TP53 MUTATION THAT IS PROBABLY BIALLELIC. The second hit may be copy-neutral
+       LOH, which a karyotype cannot show and nothing here records, so an intact 17p does
+       not make a single mutation monoallelic. Two findings say the other allele has
+       probably gone: a VAF above 49%, "presumptive (not definitive) of copy loss on the
+       trans allele or copy-neutral LOH", and a complex karyotype, which more than 90% of
+       biallelic cases have (both docs/who/mds-bitp53.md) and whose association with TP53
+       is "specific to multi-hit patients only" (Bernard, Nat Med 2020;26:1549). */
+    const tp53Vaf = findingGeneVaf('TP53');
+    const tp53Presumptive = tp53Variants.length === 1 && del17p !== true
+        ? findingEither(cyto('complex'), tp53Vaf === null ? null : tp53Vaf > TP53_PRESUMPTIVE_VAF)
+        : (tp53Variants.length || ngs === 'resulted' ? false : null);
+
     /* Multi-hit / biallelic TP53: two or more mutations, or one plus 17p loss.
        One mutation with 17p unknown is exactly the case that must not be called
-       either way, so it stays null rather than collapsing to false. */
+       either way, so it stays null rather than collapsing to false — and so does one
+       with 17p intact where the other allele has probably gone (above). */
     let tp53MultiHit;
     if (tp53Variants.length >= 2) tp53MultiHit = true;
     else if (tp53Variants.length === 1 && del17p === true) tp53MultiHit = true;
-    else if (tp53Variants.length === 1) tp53MultiHit = del17p === false ? false : null;
-    else tp53MultiHit = ngs === 'resulted' ? false : null;
+    else if (tp53Variants.length === 1) {
+        tp53MultiHit = del17p === false && tp53Presumptive !== true ? false : null;
+    } else tp53MultiHit = ngs === 'resulted' ? false : null;
 
     /* WHICH STUDIES ARE ACTUALLY OUTSTANDING — and entering a result counts as
        one arriving. Without this, ticking del(5q) on a case whose status nobody
@@ -1028,6 +1183,7 @@ function findingGenetics(sex) {
            two apart to know whether to ask for FISH, and `tp53MultiHit` is the same
            value either way. Count only, not the variants — nothing needs those. */
         tp53VariantCount: tp53Variants.length,
+        tp53Presumptive: tp53Presumptive,
 
         /* ---- The acute leukemia mutations ------------------------------- */
 
@@ -1038,32 +1194,27 @@ function findingGenetics(sex) {
            the AML-defining-at-any-count rule asks for restraint. */
         npm1Vaf: findingGeneVaf('NPM1'),
 
-        /* CEBPA, AND THE ONE PLACE THIS APP CANNOT ANSWER THE CRITERION AS
-           WRITTEN. Both classifications ask a POSITIONAL question — WHO-HAEM5
+        /* CEBPA, WHOSE CRITERION IS A POSITION AND NOT A GENE. Both
+           classifications ask a POSITIONAL question — WHO-HAEM5
            accepts biallelic mutation at any site OR a single mutation in the
            basic leucine zipper (bZIP) region; ICC 2022 accepts ONLY in-frame bZIP
            mutations, and drops the biallelic route. Neither can be answered from
            a gene symbol.
 
-           So `cebpaBzip` matches the words the laboratory used, exactly as the
-           CALR type-1/type-2 test does, and is honest about being a text match
-           rather than a coordinate lookup: a report that says "bZIP" or names the
-           region is read as bZIP, and one that does not is left UNKNOWN rather
-           than assumed negative. `cebpaBiallelic` is the count of distinct
-           reported CEBPA changes, which is the best available proxy and is not
-           the same claim as demonstrated biallelism.
+           So both are read from the words the laboratory used, exactly as the CALR
+           type-1/type-2 test does, and failing those from the protein notation,
+           with the parser the driver table uses (findingCebpaChange). A change that
+           neither names nor places the region is left UNKNOWN rather than assumed
+           negative. `cebpaBiallelic` is the count of distinct reported CEBPA
+           changes, which is the best available proxy and is not the same claim as
+           demonstrated biallelism.
 
-           This is the same limitation jak2NonV617F carries and is flagged for the
-           same reason: the honest failure is to say "not established", never to
-           guess. A case turning on it needs the report read by a human. */
+           cebpaBzip      ICC's criterion, an in-frame bZIP mutation
+           cebpaDefining  the wider one, WHO's: biallelic, or single in the bZIP region.
+                          False means neither classification accepts the mutation */
         cebpa: findingGene('CEBPA', ngs),
-        cebpaBzip: (function () {
-            const hits = findingGeneVariants('CEBPA');
-            if (!hits.some(function (v) { return /bzip|basic leucine/i.test(v.variant); })) {
-                return hits.length ? null : (ngs === 'resulted' ? false : null);
-            }
-            return true;
-        })(),
+        cebpaBzip: findingCebpa(ngs).inFrameBzip,
+        cebpaDefining: findingCebpa(ngs).defining,
         cebpaBiallelic: (function () {
             const hits = findingGeneVariants('CEBPA');
             if (hits.length >= 2) return true;
@@ -1084,8 +1235,8 @@ function findingGenetics(sex) {
            gene: ~35% of biallelic and single-bZIP cases carry it against ~7% of
            TAD-only ones (Taube, Blood 2022;139:87, n=4708). So a GATA2 variant
            beside a CEBPA one is real evidence the CEBPA is the kind that defines
-           the entity — which is worth having, since this app cannot read the
-           mutation's position directly. */
+           the entity — which is worth having wherever the report does not say
+           where the mutation is. */
         gata2: findingGene('GATA2', ngs),
         /* Germline predisposition is a qualifier in both classifications. DDX41 is
            the one most often met in an adult marrow and the one an NGS panel
@@ -1096,7 +1247,7 @@ function findingGenetics(sex) {
         /* ICC's TP53 entity turns on the allele fraction and NOT on multi-hit
            status: "any somatic TP53 mutation at a VAF >10%", strictly greater, as
            ICC Table 21 prints it. WHO-HAEM5 has no TP53-defined AML at all. */
-        tp53Vaf: findingGeneVaf('TP53'),
+        tp53Vaf: tp53Vaf,
         tp53: findingGene('TP53', ngs),
         /* Myelodysplasia-related mutations, split by classification. `mrICC`
            is the broader (adds RUNX1); an ICC-only MR gene leaves `mrWHO` false
@@ -1199,6 +1350,37 @@ function findingVariantMatch(gene, pattern, ngsStatus) {
     if (hits.some(function (v) { return pattern.test(v.variant); })) return true;
     if (hits.length) return false;                 // gene reported, different change
     return ngsStatus === 'resulted' ? false : null;
+}
+
+/* WHERE A CEBPA CHANGE FALLS, from the protein notation. "p.K313dup" is an in-frame bZIP
+   mutation and "p.H24fs" is an N-terminal one whether or not the laboratory says so.
+
+   The region is residues 272-358 in one large series and starts at 278 in another (Georgi,
+   Leukemia 2024;38:281; De la Torre, Haematologica 2024;109:2682), so a change between the two
+   is left unplaced. A missense change in the region is in it, which is WHO's question; whether
+   it is ICC's "in-frame" mutation is read both ways by those same papers and is left open. */
+function findingCebpaChange(text) {
+    if (/bzip|basic leucine/i.test(text)) return { inRegion: true, inFrame: true };
+    const parsed = chParseChange(text);
+    if (parsed.pos === null) return { inRegion: null, inFrame: parsed.truncating ? false : null };
+    const inRegion = parsed.pos >= 278 ? true : (parsed.pos < 272 ? false : null);
+    return { inRegion: inRegion,
+             inFrame: parsed.truncating || inRegion === false ? false
+                 : (inRegion === true && /del|dup|ins/i.test(text) ? true : null) };
+}
+
+function findingCebpa(ngsStatus) {
+    const changes = findingGeneVariants('CEBPA').map(function (v) { return findingCebpaChange(v.variant); });
+    if (!changes.length) {
+        const none = ngsStatus === 'resulted' ? false : null;
+        return { inFrameBzip: none, defining: none };
+    }
+    const all = function (key, value) { return changes.every(function (c) { return c[key] === value; }); };
+    return {
+        inFrameBzip: changes.some(function (c) { return c.inFrame === true; }) ? true
+            : (all('inFrame', false) ? false : null),
+        defining: changes.length > 1 ? true : changes[0].inRegion
+    };
 }
 
 /* The highest VAF among a gene's variants, as a number, or null.
@@ -1359,11 +1541,37 @@ function findingBloodAbs(cbcName, pct, wbc) {
     return pct === null || wbc === null ? null : Math.round(wbc * pct) / 100;
 }
 
+/* The red cell count, or where the paste carried no RBC line, the one its hematocrit and
+   MCV imply: MCV (fL) is hematocrit (%) × 10 / red cells (×10¹²/L) by definition. */
+function findingRedCells() {
+    const rbc = findingCbcNumber('RBC');
+    if (rbc !== null) return rbc;
+    const hct = findingCbcNumber('HCT'), mcv = findingCbcNumber('MCV');
+    return hct === null || !mcv ? null : Math.round(hct * 1000 / mcv) / 100;
+}
+
+/* THE WHITE COUNT LESS A LYMPHOCYTOSIS, which is what the magnitude rungs are about: a
+   leukocytosis "due primarily to neutrophils in various stages of maturation"
+   (docs/who/mpn-cml.md). A chronic lymphocytic leukemia with a count of 150 was paid as
+   chronic myeloid leukemia. Subtracted only where the lymphocytes are raised, because 13, 25
+   and the rest are published for the whole count. */
+function findingMyeloidWbc(wbc) {
+    const lymphs = findingCbcNumber('Absolute Lymphocytes');
+    return wbc !== null && lymphs !== null && findingCbcFlag('Absolute Lymphocytes', 'high') === true
+        ? Math.max(0, Math.round((wbc - lymphs) * 10) / 10) : wbc;
+}
+
 function findingCounts(sex) {
     const pb = bloodCounter.readStats();
     const wbc = findingCbcNumber('WBC');
     const plt = findingCbcNumber('PLT');
-    const neutPct = findingBloodPct('neut', 'Neutrophils', pb);
+    /* Bands are neutrophils in the criterion this is read for (CNL's "segmented neutrophils
+       plus banded neutrophils"). The counter has one key for both; a laboratory's manual
+       differential has two rows. */
+    const segs = findingBloodPct('neut', 'Neutrophils', pb);
+    const bands = pb.denominator > 0 ? null : findingCbcNumber('Bands');
+    const neutPct = segs === null || bands === null ? segs : segs + bands;
+    const basoPct = findingBloodPct('baso', 'Basophils', pb);
     const eosPct = findingBloodPct('eos', 'Eosinophils', pb);
     const eosAbs = findingBloodAbs('Absolute Eosinophils', eosPct, wbc);
     const monoPct = findingBloodPct('mono', 'Monocytes', pb);
@@ -1395,8 +1603,10 @@ function findingCounts(sex) {
 
     return {
         wbc: wbc,
+        wbcMyeloid: findingMyeloidWbc(wbc),
         hgb: findingCbcNumber('HGB'),
         hct: findingCbcNumber('HCT'),
+        rbc: findingRedCells(),
         plt: plt,
         erythrocytosis: findingErythrocytosis(sex),
         /* ET's major criterion #1 and MDS/MPN-SF3B1-T's platelet criterion, which
@@ -1444,7 +1654,8 @@ function findingCounts(sex) {
         /* Basophilia >=20% is an ICC accelerated-phase criterion for CML, and one
            of the findings WHO-HAEM5 kept as a high-risk feature of chronic phase
            when it abolished the phase itself. */
-        basophilPct: findingBloodPct('baso', 'Basophils', pb),
+        basophilPct: basoPct,
+        basophilAbs: findingBloodAbs('Absolute Basophils', basoPct, wbc),
         monocytosis: monocytosis,
         monocytosisNeedsClonality: monoAbs === null ? null : (monoAbs >= 0.5 && monoAbs < 1.0),
         /* The two numbers themselves, because the CMML comment quotes them. The
@@ -1462,11 +1673,8 @@ function findingCounts(sex) {
 /* Leukoerythroblastosis — nucleated red cells AND immature granulocytes together
    in the blood.
 
-   A MINOR CRITERION FOR OVERT PMF IN BOTH CLASSIFICATIONS, and the one substantive
-   divergence in the classical MPN criteria: WHO-HAEM5 also lists it for
-   PREFIBROTIC PMF, ICC 2022 does not. The ICC authors call the inclusion
-   unwarranted (circulating blasts >=1% in 12% of prefibrotic vs ~26% of overt
-   disease); the engine names both rather than choosing.
+   A MINOR CRITERION FOR OVERT PMF ONLY, in both classifications: the prefibrotic box has
+   four minor criteria and this is not one of them (docs/who/mpn-pmf.md; dxPmfMinors).
 
    IT IS NOT SPECIFIC AND MUST NOT BE SCORED AS THOUGH IT WERE. Dacrocytes form as
    red cells are deformed squeezing past a disrupted marrow architecture, so this
@@ -1474,21 +1682,48 @@ function findingCounts(sex) {
    infiltration, granulomatous disease and late MDS all produce it. It should widen
    a differential, not narrow one.
 
-   The counted differential first, the analyser second — the app's usual order, and
-   here it also matters that a pathologist scanning the film is the one who decides
-   an "immature granulocyte" flag was real. */
+   The counted differential first, the laboratory's manual one second and the analyser
+   last — the app's usual order, and here it also matters that a pathologist scanning the
+   film is the one who decides an "immature granulocyte" flag was real. AN ANALYSER'S FRACTION
+   COUNTS ONLY ABOVE THE UPPER LIMIT the Blood tab already uses for a left shift: a few
+   tenths of a percent is a normal count, and beside 0.1 nucleated red cells it was being
+   read as this. */
 function findingLeukoerythroblastosis() {
+    const nrbc = findingCirculatingNrbc();
+    const stages = findingGranulocyteStages();
+    const ig = stages ? null : findingCbcNumber('Immature Granulocytes');
+    const immature = stages ? stages.promyelo + stages.myelo + stages.meta > 0
+        : (ig === null ? null : ig > BLOOD_SHIFT_PERCENT);
+    if (nrbc === false || immature === false) return false;
+    return nrbc === null || immature === null ? null : true;
+}
+
+/* NUCLEATED RED CELLS IN THE BLOOD, FROM WHICHEVER SOURCE SAW THEM. They are tallied outside
+   the differential's denominator, so 100 white cells counted without one says nothing about
+   them, and it was being read as "none": a manual differential on a leukoerythroblastic
+   blood smear withdrew the analyzer's own nucleated red cell count. */
+function findingCirculatingNrbc() {
+    const pb = bloodCounter.readStats();
+    const lab = [findingCbcNumber('NRBCs'), findingCbcNumber('Absolute NRBCs')];
+    if (pb.percents.nrbc > 0 || findingChecked('pbNrbc') ||
+        lab.some(function (v) { return v > 0; })) return true;
+    return pb.denominator > 0 || lab.some(function (v) { return v === 0; }) ? false : null;
+}
+
+/* The immature granulocytes stage by stage, from the counted differential or else from the
+   laboratory's manual one. null where neither names a stage; a stage a manual differential
+   does not list is one it did not see. */
+function findingGranulocyteStages() {
     const pb = bloodCounter.readStats();
     if (pb.denominator > 0) {
-        const immature = (pb.percents.promyelo || 0) + (pb.percents.myelo || 0) +
-            (pb.percents.meta || 0);
-        return (pb.percents.nrbc > 0) && immature > 0;
+        return { promyelo: pb.percents.promyelo || 0, myelo: pb.percents.myelo || 0,
+            meta: pb.percents.meta || 0, basis: 'differential' };
     }
-    const nrbc = findingCbcNumber('NRBCs');
-    const ig = findingCbcNumber('Immature Granulocytes');
-    if (nrbc === null && ig === null) return null;
-    if (nrbc === null || ig === null) return null;
-    return nrbc > 0 && ig > 0;
+    const promyelo = findingCbcNumber('Promyelocytes');
+    const myelo = findingCbcNumber('Myelocytes');
+    const meta = findingCbcNumber('Metamyelocytes');
+    if (promyelo === null && myelo === null && meta === null) return null;
+    return { promyelo: promyelo || 0, myelo: myelo || 0, meta: meta || 0, basis: 'laboratory' };
 }
 
 
@@ -1546,14 +1781,14 @@ const IMMATURE_GRAN_FEW_PCT = 5;
 const IMMATURE_GRAN_INCREASED_PCT = 10;
 
 function findingImmatureGranulocytes() {
-    const pb = bloodCounter.readStats();
+    const stages = findingGranulocyteStages();
     let pct = null, promyelo = null, myelo = null, meta = null, basis = null;
-    if (pb.denominator > 0) {
-        promyelo = pb.percents.promyelo || 0;
-        myelo = pb.percents.myelo || 0;
-        meta = pb.percents.meta || 0;
+    if (stages) {
+        promyelo = stages.promyelo;
+        myelo = stages.myelo;
+        meta = stages.meta;
         pct = promyelo + myelo + meta;
-        basis = 'differential';
+        basis = stages.basis;
     } else {
         pct = findingCbcNumber('Immature Granulocytes');
         if (pct !== null) basis = 'analyzer';
@@ -1607,13 +1842,47 @@ const LINEAGE_ABSENT_PCT = 1;
 
 /* MARKEDLY REDUCED, the erythroid line's other threshold: the 5% the same source
    allows for the early forms a pure red cell aplasia may still show, and a raised
-   M:E ratio as the deciding reading between 5% and 10% (the row's normal floor is
-   15%). 10:1 is about where a 5-10% erythroid share sits beside a normal myeloid
-   one, so it carries the same meaning by the other arithmetic route rather than
-   adding a second finding. */
+   M:E ratio as the deciding reading above it, up to half the row's floor of 15%.
+   10:1 is about where a 5-7% erythroid share sits beside a normal myeloid one, so
+   it carries the same meaning by the other arithmetic route rather than adding a
+   second finding. Half the floor is this file's and no source's, there and in
+   findingLineageQuantity. */
 const ERYTHROID_MARKED_PCT = 5;
 const ERYTHROID_REDUCED_PCT = 10;
 const ERYTHROID_MARKED_ME = 10;
+
+/* HOW FULL THE MARROW IS, AGAINST THE USUAL FOR THE AGE. A share falls when its neighbor
+   grows: in a marrow overrun by granulocytes the erythroid percentage drops and the M:E ratio
+   climbs with the erythroid line all there. CNL's may "exceed 20:1" (docs/who/mpn-cnl.md), and
+   read as a missing lineage that charged a septic marrow and a CNL for an aplasia neither has.
+   What is left of a line is its share times this. Under 1% is gone at any cellularity.
+
+   AGAINST THE PUBLISHED RANGE AND NOT THE CHIP (coreCellBand): 1 anywhere inside it, and the
+   multiple of its mean above it. The chip is "100 minus age" unless someone changed it, which
+   calls a 35% marrow hypercellular at 85, and there an erythroid line down to 2% was explained
+   away. With no cellularity entered, a hypercellular chip, a leukocytosis or increased
+   granulocytes stand for twice the usual. */
+function findingMarrowCrowding(cellularity, leukocytosis, granulocytesIncreased) {
+    if (cellularity.ends !== null) {
+        const band = cellularity.band || [35, 65];
+        const entered = (cellularity.ends[0] + cellularity.ends[1]) / 2;
+        return entered <= band[1] ? 1 : entered / ((band[0] + band[1]) / 2);
+    }
+    const crowded = cellularity.hyperForAge !== null ? cellularity.hyperForAge
+        : leukocytosis === true || granulocytesIncreased === true;
+    return crowded ? 2 : 1;
+}
+
+/* WHICH SPECIMEN ANSWERS FOR MEGAKARYOCYTE NUMBER: the core's chip, and the aspirate's
+   where the core said nothing. It is a biopsy criterion in both chapters that turn on it
+   ("Bone marrow biopsy showing proliferation mainly of the megakaryocytic lineage, with
+   increased numbers of enlarged, mature megakaryocytes", docs/who/mpn-et.md; PV's second
+   major criterion opens the same way), and a dilute aspirate or a dry tap has few of them
+   whatever the marrow holds. The aspirate used to answer first, so essential
+   thrombocythemia was charged for megakaryocytes the core had just called increased. */
+function findingMegakaryocyteGroup() {
+    return toggleGroupValue('coreMeg') ? 'coreMeg' : 'aspMega';
+}
 
 /* The low end of a counter row's own reference range, or null where the row
    publishes none. */
@@ -1640,7 +1909,7 @@ function findingLineageAbsentByChip(decreased, marked) {
 
 /* One lineage: its count chip, its severity, and its share of the differential.
    `pct` is null on an uncounted aspirate, which is silence and not zero. */
-function findingLineageQuantity(group, pct, floor) {
+function findingLineageQuantity(group, pct, floor, crowding, bloodCountLow) {
     const decreased = findingFromToggle(group, ['decreased'], ['adequate', 'increased']);
     const increased = findingFromToggle(group, ['increased'], ['adequate', 'decreased']);
     const marked = findingMarkedly(group);
@@ -1650,18 +1919,34 @@ function findingLineageQuantity(group, pct, floor) {
         chip: toggleGroupValue(group) || null,
         decreased: decreased,
         increased: increased,
-        markedlyDecreased: decreased === true ? marked : decreased,
-        /* Below the row's published floor where there is a count; the chip where
-           there is not. */
-        reduced: (pct !== null && floor !== null) ? pct < floor : decreased,
+        /* The count, where it is under half the row's floor: a granulocytic line at 5% of the
+           marrow left this open, and with neutrophils of 0.1 ICUS led. Then the chip, and a
+           count at or above the floor where no chip was set: a normal counted share left it
+           open too, and agranulocytosis was offered on every isolated neutropenia. */
+        markedlyDecreased: pct !== null && floor !== null && pct * crowding < floor / 2 ? true
+            : decreased === true ? marked
+            : decreased === null && pct !== null && floor !== null && pct >= floor ? false : decreased,
+        /* Below the row's published floor where there is a count; the chip where there is not.
+           A share short of the floor by less than half is still a working line where the blood
+           count it feeds is normal and nobody called it decreased: on 200 cells 14.7% and 15%
+           are one reading, and the difference took acquired amegakaryocytic thrombocytopenia
+           from first place to nowhere in a patient with a normal hemoglobin. */
+        reduced: pct === null || floor === null ? decreased
+            : pct < floor && (decreased === true || bloodCountLow !== false || pct * crowding < floor / 2),
         absent: pct !== null ? pct < LINEAGE_ABSENT_PCT
             : findingLineageAbsentByChip(decreased, marked)
     };
 }
 
-function findingLineages() {
+function findingLineages(cellularity, leukocytosis, cytopenia) {
+    const crowding = findingMarrowCrowding(cellularity, leukocytosis,
+        findingFromToggle('aspMyeloid', ['increased'], ['adequate', 'decreased']));
     const asp = aspCounter.readStats();
-    const counted = asp.denominator > 0;
+    /* A HEMODILUTE ASPIRATE IS NOT COUNTED HERE. Its differential is part blood, which has no
+       erythroid precursors and adds its neutrophils to the M:E ratio, so its shares cannot show
+       that a line is missing. The chips answer. */
+    const counted = asp.denominator > 0 &&
+        descriptorSelected('aspAdequacyDesc').indexOf('hemodilute') === -1;
     const pctOf = function (ids) {
         if (!counted) return null;
         return ids.reduce(function (n, id) { return n + (asp.percents[id] || 0); }, 0);
@@ -1673,7 +1958,7 @@ function findingLineages() {
        monocytes and (conditionally) the blasts, all of which are preserved in
        the entity whose whole finding is that the neutrophil series is gone. */
     const gran = findingLineageQuantity('aspMyeloid', pctOf(aspNeutPool.cells),
-        aspNeutPool.range ? aspNeutPool.range[0] : null);
+        aspNeutPool.range ? aspNeutPool.range[0] : null, crowding, cytopenia.neutropenia);
 
     /* MATURATION ARREST, as close as this app can see it: the myeloid left
        shift, named on the aspirate or on the core. `shiftToImmaturity` is a left
@@ -1711,33 +1996,43 @@ function findingLineages() {
                 : (myeloidAssessed ? false : null);
 
     /* Megakaryocytes have no percentage — they are not in the differential — so
-       this one is chips alone, the aspirate's first and the core's where the
-       aspirate said nothing. Same order findingMegakaryocytes uses for the other
-       end of the same question. */
-    const megDecreased = findingFirst(
-        findingFromToggle('aspMega', ['decreased'], ['adequate', 'increased']),
-        findingFromToggle('coreMeg', ['decreased'], ['adequate', 'increased']));
-    const megMarked = findingMarkedly('aspMega') || findingMarkedly('coreMeg');
+       this one is chips alone. Same specimen findingMegakaryocytes reads for the
+       other end of the same question. */
+    const megGroup = findingMegakaryocyteGroup();
+    const megDecreased = findingFromToggle(megGroup, ['decreased'], ['adequate', 'increased']);
+    const megMarked = findingMarkedly(megGroup);
 
     const lymphFloor = aspCells.filter(function (c) { return c.id === 'lymph'; })[0];
     const lymphPct = pctOf(['lymph']);
 
-    const erythroid = findingLineageQuantity('aspEryth', pctOf(['nrbc']), aspCellFloor('nrbc'));
+    const erythroid = findingLineageQuantity('aspEryth', pctOf(['nrbc']), aspCellFloor('nrbc'), crowding,
+        cytopenia.anemia);
     const me = asp.me ? asp.me.value : null;
-    /* Counted: below 5% yes, 10% or more no, between them the M:E decides. Not
-       counted: the chip, exactly as `absent` reads it ("markedly decreased" yes,
+    /* THE LINE ITSELF IS SMALL, and not only its share: an M:E of 10 or more with under half the
+       row's floor left once the marrow's fullness is allowed for. The M:E keeps out a marrow
+       crowded by lymphocytes or plasma cells, where the granulocytes are down with it. */
+    const shrunk = erythroid.pct === null ? null
+        : me !== null && me >= ERYTHROID_MARKED_ME && erythroid.pct * crowding < aspCellFloor('nrbc') / 2;
+    /* Counted: below 5% yes, 10% or more of a marrow no fuller than usual no, between them the
+       line above. Not counted: the chip, exactly as `absent` reads it ("markedly decreased" yes,
        adequate or increased no, a bare "decreased" unknown). */
     erythroid.markedlyReduced = erythroid.pct !== null
-        ? (erythroid.pct < ERYTHROID_MARKED_PCT ? true
-            : erythroid.pct >= ERYTHROID_REDUCED_PCT ? false
-                : (me !== null && me >= ERYTHROID_MARKED_ME ? true : null))
+        ? (erythroid.pct < ERYTHROID_MARKED_PCT || shrunk ? true
+            : erythroid.pct * crowding >= ERYTHROID_REDUCED_PCT ? false : null)
         : findingLineageAbsentByChip(erythroid.decreased, findingMarkedly('aspEryth'));
+    /* Gone, or nearly, and so an explanation of an anemia. A share under 5% in a crowded marrow
+       meets the reading above and not this one. */
+    erythroid.nearAbsent = erythroid.pct !== null
+        ? erythroid.pct < LINEAGE_ABSENT_PCT || shrunk
+        : erythroid.markedlyReduced;
 
     return {
         erythroid: erythroid,
         granulocytic: gran,
         megakaryocytic: {
-            chip: toggleGroupValue('aspMega') || toggleGroupValue('coreMeg') || null,
+            chip: toggleGroupValue(megGroup) || null,
+            /* An aspirate undercounts them, so which section said so is part of the answer. */
+            onCore: megGroup === 'coreMeg',
             decreased: megDecreased,
             markedlyDecreased: megDecreased === true ? megMarked : megDecreased,
             absent: findingLineageAbsentByChip(megDecreased, megMarked)
@@ -1953,6 +2248,35 @@ function findingLymphoid() {
 
 
 /* ----------------------------------------------------------------------------
+   ANOTHER PROCESS IN THE MARROW
+
+   Cytokeratin, Congo red, GMS and AFB are each ordered to find one thing, and finding it
+   accounts for the blood count. CD117's spindled aggregates are kept beside them because
+   they answer the same question for the reader, and apart because the answer is a myeloid
+   neoplasm.
+-------------------------------------------------------------------------- */
+
+/* A positive/negative stain on whichever section carries it. A positive on either is a
+   positive; a negative needs one section read and neither positive. */
+function findingDualStain(groups, key) {
+    const read = groups.map(function (g) { return toggleGroupValue(stainId(g, key, 'dual')); });
+    if (read.indexOf('positive') !== -1) return true;
+    return read.indexOf('negative') !== -1 ? false : null;
+}
+
+function findingOtherProcess() {
+    const special = ['coreStain', 'clotStain'];
+    return {
+        metastasis: findingDualStain(['coreIhc', 'clotIhc'], 'ckAE1AE3'),
+        amyloid: findingDualStain(special, 'congoRed'),
+        organisms: findingEither(findingDualStain(special, 'gms'), findingDualStain(special, 'afb')),
+        mastCellAggregates: findingStainSays('cd117', ['Aggregates of spindled mast cells'],
+            ['Scattered mast cells', 'Negative'])
+    };
+}
+
+
+/* ----------------------------------------------------------------------------
    Megakaryocyte morphology
 
    Which of the core's megakaryocyte descriptors were named, split into the two
@@ -1975,8 +2299,8 @@ const MEG_PMF_PATTERN = ['megCloudLike', 'megDenseClusters', 'megPleomorphic',
     'megHyperchromatic', 'megBareNuclei', 'megParatrabecular'];
 
 /* The ET pattern: large, mature, hyperlobulated staghorn nuclei, at most loosely
-   clustered. */
-const MEG_ET_PATTERN = ['megStaghorn', 'megLargeMature', 'megLooseClusters'];
+   clustered. "Large hypersegmented" is the same nucleus in the aspirate's words. */
+const MEG_ET_PATTERN = ['megStaghorn', 'megLargeMature', 'megLooseClusters', 'largeHypersegmented'];
 
 /* THE MDS-5q PATTERN: megakaryocytes "normal to decreased in size, with
    conspicuously non-lobated and hypolobated nuclei". Two keys, and the
@@ -1993,13 +2317,17 @@ function findingMegakaryocytes() {
         return named.filter(function (k) { return list.indexOf(k) !== -1; });
     };
     const pmf = has(MEG_PMF_PATTERN);
-    const et = has(MEG_ET_PATTERN);
 
     /* The 5q pattern reads BOTH specimens, where the two MPN patterns read the
        core alone. Those are architectural — clustering and paratrabecular
        displacement exist only in a section — but lobation is a feature of a
-       single cell, and a smear shows it at least as well as a section does. */
+       single cell, and a smear shows it at least as well as a section does. The one
+       lobation word in the ET pattern is read from both for the same reason. */
     const aspNamed = descriptorSelected('aspMegDesc');
+    const et = has(MEG_ET_PATTERN);
+    if (et.indexOf('largeHypersegmented') === -1 && aspNamed.indexOf('largeHypersegmented') !== -1) {
+        et.push('largeHypersegmented');
+    }
     const fiveQ = named.concat(aspNamed).filter(function (k, i, a) {
         return MEG_5Q_PATTERN.indexOf(k) !== -1 && a.indexOf(k) === i;
     });
@@ -2015,12 +2343,17 @@ function findingMegakaryocytes() {
            ASSESSED core is a real negative; an unassessed core is silence. */
         pmfLike: pmf.length ? true : (assessed ? false : null),
         etLike: et.length ? true : (assessed ? false : null),
+        /* Either MPN pattern on more than lobation alone. A megaloblastic marrow has large
+           hypersegmented megakaryocytes too, so that word by itself does not say an MPN is
+           there; the rules that need the marrow to be unremarkable read this one. */
+        atypia: pmf.length || et.some(function (k) { return k !== 'largeHypersegmented'; }) ? true
+            : (assessed ? false : null),
         hypolobatedPattern: fiveQ,
         hypolobated: fiveQ.length ? true : (megAssessed ? false : null),
-        /* Megakaryocytes "usually increased in number" — the aspirate's own count
-           chip, and the core's where the aspirate said nothing. */
-        increased: findingFirst(findingFromToggle('aspMega', ['increased'], ['adequate', 'decreased']),
-            findingFromToggle('coreMeg', ['increased'], ['adequate', 'decreased']))
+        /* Megakaryocytes "usually increased in number" — see findingMegakaryocyteGroup
+           for whose count this is. */
+        increased: findingFromToggle(findingMegakaryocyteGroup(), ['increased'],
+            ['adequate', 'decreased'])
     };
 }
 
@@ -2028,6 +2361,18 @@ function findingMegakaryocytes() {
 /* ----------------------------------------------------------------------------
    The snapshot
 -------------------------------------------------------------------------- */
+
+/* The percentage on the iron stain. A range is an answer where both ends fall on the same
+   side of 5% and 15%; see `ringSideroblasts` below. */
+function findingRingSideroblastPct() {
+    const p = stainPercent('aspStain', 'iron');
+    if (!p) return null;
+    if (!p.range) return findingNumber(p.value);
+    const ends = String(p.value).split('-').map(findingNumber);
+    if (ends[0] === null || ends[1] === null) return null;
+    const straddles = [5, 15].some(function (t) { return ends[0] < t && ends[1] >= t; });
+    return straddles ? null : ends[0];
+}
 
 function marrowFindings() {
     const age = cbcPatientAge();
@@ -2064,22 +2409,32 @@ function marrowFindings() {
        and the chip left alone. Absolute or range: the Core tab treats those two
        fields as one statement and makes them mutually exclusive, so this has to
        read both — a cellularity entered as 70-80 previously behaved exactly like
-       an empty box. `cellularity.pct` below stays the ABSOLUTE field alone on
-       purpose: dxHypoplasticCellularity() reads it for hypoplastic MDS's "below
-       30% of normal cellularity", which is an absolute criterion, and the midpoint
-       of a range is not what it means.
+       an empty box.
+
+       THE ABSOLUTE CUTOFFS (below 30% for hypoplastic MDS, below 25% for aplastic
+       anemia) READ BOTH ENDS and not the midpoint, which is not a measurement. A
+       range answers where both its ends fall on the same side (dxCellBelow,
+       MarrowDxKernel.js). It used to answer none of them, so a dysplastic marrow
+       of 10-20% stayed MDS-LB where one of 15% was hypoplastic.
     --------------------------------------------------------------------------- */
     const cellChip = toggleGroupValue('coreCellularity') || null;
-    const cellNumber = (function () {
-        if (cellPct !== null) return cellPct;
+    const cellEnds = (function () {
+        if (cellPct !== null) return [cellPct, cellPct];
         const lo = findingNumber(document.getElementById('coreCellRangeLow')?.value);
         const hi = findingNumber(document.getElementById('coreCellRangeHigh')?.value);
-        return lo === null || hi === null ? null : (lo + hi) / 2;
+        return lo === null || hi === null || lo > hi ? null : [lo, hi];
     })();
+    const cellNumber = cellEnds === null ? null : (cellEnds[0] + cellEnds[1]) / 2;
 
+    /* WITH NO AGE, A NUMBER OUTSIDE EVERY AGE'S BAND STILL ANSWERS: below 30% is hypocellular
+       and above 85% hypercellular at any age. Between them it stays unknown. */
+    const cellAnyAge = cellNumber === null ? null
+        : cellNumber < coreCellBand(60)[0] ? 'hypo'
+            : (cellNumber > coreCellBand(0)[1] ? 'hyper' : null);
     const cellForAge = function (end) {
         if (cellChip) return cellChip === (end === 'hyper' ? 'hypercellular' : 'hypocellular');
-        if (cellNumber === null || band === null) return null;
+        if (band === null) return cellAnyAge === null ? null : cellAnyAge === end;
+        if (cellNumber === null) return null;
         return end === 'hyper' ? cellNumber > band[1] : cellNumber < band[0];
     };
 
@@ -2122,6 +2477,8 @@ function marrowFindings() {
         ldhElevated: findingFromToggle('ancLdh', ['elevated'], ['normal']),
         epoSubnormal: findingFromToggle('ancEpo', ['subnormal'], ['normal', 'elevated'])
     };
+    const counts = findingCounts(clinical.sex);
+    const cytopenia = findingCytopenias(clinical.sex);
 
     return {
         templateType: currentTemplateType(),
@@ -2138,13 +2495,14 @@ function marrowFindings() {
         },
 
         blasts: findingBlasts(),
-        cytopenia: findingCytopenias(clinical.sex),
+        cytopenia: cytopenia,
         dysplasia: findingDysplasia(),
         fibrosis: findingFibrosis(),
         genetics: findingGenetics(clinical.sex),
 
         cellularity: {
             pct: cellPct,
+            ends: cellEnds,
             quality: toggleGroupValue('coreCellularity') || null,
             severity: toggleGroupValue('coreCellSev') || null,
             expectedBand: band,
@@ -2183,32 +2541,27 @@ function marrowFindings() {
                (its low end then decides exactly as any value in it would), and
                stays unknown where it straddles one: "10 to 20%" is not below
                15%, and rounding it to its low end would say that it was. */
-            pct: (function () {
-                const p = stainPercent('aspStain', 'iron');
-                if (!p) return null;
-                if (!p.range) return findingNumber(p.value);
-                const ends = String(p.value).split('-').map(findingNumber);
-                if (ends[0] === null || ends[1] === null) return null;
-                const straddles = [5, 15].some(function (t) { return ends[0] < t && ends[1] >= t; });
-                return straddles ? null : ends[0];
-            })()
+            pct: findingRingSideroblastPct()
         },
 
-        counts: findingCounts(clinical.sex),
+        counts: counts,
         drivers: findingDrivers(),
         /* How much of each line is there. `megakaryocytes` below is the same
            lineage's MORPHOLOGY, and the two are kept apart because the entities
            that read them are: the MPN rules ask what the megakaryocytes look
            like, the marrow failure rules ask whether there are any. */
-        lineages: findingLineages(),
+        lineages: findingLineages({ ends: cellEnds, band: band, hyperForAge: cellForAge('hyper') },
+            counts.leukocytosis, cytopenia),
         /* The other axis: architecture, cytology and the lymphoid stains. Read
            only by MarrowDxLymphoid.js, which asks whether the marrow is involved
            and by what pattern — never by what entity. */
         lymphoid: findingLymphoid(),
+        otherProcess: findingOtherProcess(),
         megakaryocytes: findingMegakaryocytes(),
         marrowMonocytes: findingMarrowMonocytes(),
         immatureGranulocytes: findingImmatureGranulocytes(),
         leukoerythroblastosis: findingLeukoerythroblastosis(),
+        bloodSmear: findingBloodSmear(),
         plasma: findingPlasma()
     };
 }

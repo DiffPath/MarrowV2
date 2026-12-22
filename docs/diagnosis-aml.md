@@ -33,6 +33,18 @@ promonocytes and neoplastic promyelocytes as blast equivalents) and routes 10–
 defining lesion into **MDS/AML**. The same marrow can be AML by one and MDS by the other, which is
 printed rather than resolved.
 
+**No threshold is not no blasts.** Each of those boxes still asks for "increased" blasts, so every defining
+type carries a soft `expects` at 0 / −5 (`dxAmlIncreasedBlasts`; promyelocytes count for APL). `amlCebpa` and
+`amlTp53` are gated at 10%, ICC's floor. Blood blasts can meet a blast criterion and cannot fail it: below 20%
+in the blood excludes nothing until the marrow is counted.
+
+**What ranks these while the genetics are out** (`MarrowDxLikelihood.js`). At 20% blasts the residual gains 6
+points and each type 3, so plain AML leads until a lesion is known. *FLT3* is +3 for the family. Bundles of
+Auer rods (+8), 20% promyelocytes (+6) and hypergranular cytoplasm (+3) put APL first before the FISH is back.
+MF-2/3 fibrosis is −2, on judgment. A normal karyotype with a negative panel is −3 (`dxLikelihood.clone`): 86% of
+AML has two or more driver lesions. That matters for the two rules it does not exclude, the residual and
+AML-MR by history.
+
 **`dxExcludeAmlDefining` sits on all eight MDS rules** and is what stops a 12%-blast *NPM1* case
 being offered as MDS-IB2 *and* as AML at once — the myelodysplastic candidate often winning on its
 dysplasia points. **`CEBPA` is deliberately not in it**: WHO keeps the ≥20% rule for *CEBPA*, so a
@@ -62,13 +74,15 @@ to be got wrong from memory of WHO-HAEM4R.
 **ICC's TP53 entity has no WHO counterpart**, and its criterion is *any* somatic mutation at
 **VAF >10%** (strictly greater, as Table 21 prints it) with **multi-hit NOT required** — multi-hit
 is the *MDS* rule below 10% blasts. Conflating the two is the easy error. `whoFor` names where WHO
-actually lands (AML-MR, or plain AML) rather than leaving the line half-empty.
+actually lands (AML-MR, or plain AML) rather than leaving the line half-empty. Below 20% blasts it is
+empty, because WHO's name there is an MDS.
 
 **`CEBPA` cannot be answered as written, and the code says so.** Both classifications ask a
 *positional* question — WHO accepts biallelic at any site **or** a single bZIP mutation *of any
 kind*; ICC accepts **only in-frame bZIP** and drops the biallelic route — and no gene symbol
-answers it. The gate is the looser "a CEBPA mutation"; `cebpaBzip` matches the words the laboratory
-used and stays **null** rather than false when they are absent. **The discordance is three-way**:
+answers it. The residue number does (`findingCebpaChange`), so the gate is the looser of the two boxes,
+biallelic or bZIP, and a single mutation outside the region is refused. A change between residues 272 and
+278, or one the report does not place, stays **null** rather than false. **The discordance is three-way**:
 ELN 2022 assigns favourable risk to in-frame bZIP only, so a biallelic non-bZIP case is WHO's
 entity carrying none of the prognosis the name implies (in one 741-case series only 64% of
 WHO-HAEM5 cases also met ICC). **ICC's entity is named only when `cebpaBzip` is true** — printing
@@ -99,12 +113,12 @@ only on MDS/MPN rules, all of which use the default path — which is exactly wh
 invisible until a caution landed on the other side of it.
 
 **MORPHOLOGIC CORRELATES MAY ONLY SCORE, and the bar for appearing at all is a figure from a primary
-series over a finding this app records.** Two clear it: **megakaryocytic dysplasia** on MECOM
-(dysmegakaryopoiesis in 90.5%) and **multilineage dysplasia** on DEK::NUP214 (56–100% of series,
-most above 75%). They ride on `spec.supports` in the `dxAmlDefining` table and are concatenated by
-the factory, so a type's own correlates live next to its name. **They change no answer** — the lesion
-already gated the rule — which is the point: they make the Scoring view state why the case looks
-like what it is called.
+series over a finding this app records.** **Megakaryocytic dysplasia** on MECOM (dysmegakaryopoiesis in
+90.5%) and **multilineage dysplasia** on DEK::NUP214 (56–100% of series, most above 75%) clear it. So do
+these from the blast descriptors: **cup-like nuclei** on *NPM1*, the granules, Auer rods and bilobed nuclei of
+APL, and monocytoid blasts, for one point, on CBFB::MYH11 and *KMT2A*. They ride on `spec.supports` in the
+`dxAmlDefining` table and are concatenated by the factory, so a type's own correlates live next to its name.
+**Once the lesion is known they change no answer**; while it is pending they order the types.
 
 **The correlates that were considered and REJECTED are named at the point they would have gone in,**
 because every one of them is something a reader will remember from training and try to add back:
@@ -118,11 +132,7 @@ because every one of them is something a reader will remember from training and 
   and the counter's marrow eosinophil count is not exposed through `marrowFindings()` anyway.
 - **TP53 morphology.** WHO's own text: *no unique pathological features.* Never score TP53 from the
   marrow — the VAF is the entire criterion.
-- **Anything needing blast morphology, flow cytometry or cytochemistry** — cup-like nuclei for
-  *NPM1* (98.5% specific and the strongest single correlate in the literature), CD7 for bZIP
-  *CEBPA*, monoblastic morphology for *KMT2A*. All are Tier 1 evidence and **none is recordable**,
-  because the differentiation-defined entities were scoped out. If that scope ever opens, these are
-  the supports to add first.
+- **Anything needing flow cytometry or cytochemistry**, CD7 for bZIP *CEBPA* among it. Not recordable.
 
 **Two safety cautions sit on the RESIDUAL rule, not on the defining types,** because both are about
 what a case with no named lesion might still turn out to be — the one situation in this set where
@@ -149,8 +159,8 @@ and dispatching a real change event. It covers the WHO/ICC split below 10% blast
 of the cytogenetic divergence, RUNX1-only, history-alone AML-MR, the qualifier formats (WHO appends
 unpunctuated, ICC comma-separates), NUP98's catch-all, and an MDS-IB1 regression. Note one
 deliberately-passing oddity: on a 25% blast case with the history unanswered, **AML-MR is
-`incomplete`, not excluded** — nobody said whether there was an antecedent MDS — and it scores 0 so
-it never reaches the Comments view. That is the three-valued design working, not a gap.
+`incomplete`, not excluded** — nobody said whether there was an antecedent MDS — and it ranks below the
+residual. That is the three-valued design working, not a gap.
 
 Its `T.cbc()` helper is worth copying: a CBC is pasted as the **tab-separated** text Epic produces,
 flag riding in the value cell, so the parser is exercised rather than bypassed. `T.desc()` re-queries

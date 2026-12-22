@@ -68,11 +68,16 @@ function dxSummaryHTML(f) {
            promonocyte keys were used, which is what every criterion reading them
            asks for — so the audit view has to say which of the two number it is
            showing, exactly as it says when the number came from CD34. */
-        ['Blasts (marrow)', f.blasts.marrow === null ? 'not counted'
+        ['Blasts (marrow)', f.blasts.marrow === null
+            ? (!f.blasts.marrowBand ? '' : (dxMarrowBlastAtLeast(f, 5) ? 'increased, ' : 'not increased, ')) +
+              'not counted'
             : `${f.blasts.marrow.toFixed(1)}%${f.blasts.marrowBasis !== 'counted' ? ' (by CD34)' : ''}` +
               (f.blasts.equivalentsCounted ? ' (incl. promonocytes)' : '')],
-        ['Blasts (blood)', f.blasts.blood === null ? 'not counted'
+        ['Blasts (blood)', f.blasts.blood === null
+            ? (f.blasts.circulating === null ? '' : ['none seen, ', 'present, ', 'occasional, ',
+                'frequent, '][f.blasts.circulating]) + 'not counted'
             : `${f.blasts.blood.toFixed(1)}%` +
+              (f.blasts.bloodBasis === 'laboratory' ? ' (laboratory)' : '') +
               (f.blasts.equivalentsCounted ? ' (incl. promonocytes)' : '')],
         /* NAMED, not counted. The count alone cannot be audited: with the unified
            thresholds now deciding this from the pasted numbers, "1" leaves the
@@ -89,7 +94,8 @@ function dxSummaryHTML(f) {
         })()],
         ['Dysplastic lineages', f.dysplasia.count === null ? 'not assessed'
             : `${f.dysplasia.count} of ${f.dysplasia.assessed} assessed`],
-        ['Cellularity', f.cellularity.pct === null ? '—' : `${f.cellularity.pct}%`],
+        ['Cellularity', f.cellularity.ends === null ? '—'
+            : `${f.cellularity.pct === null ? f.cellularity.ends.join('-') : f.cellularity.pct}%`],
         ['Fibrosis', f.fibrosis.grade ? `MF-${f.fibrosis.grade[0]}${f.fibrosis.grade[1] !== f.fibrosis.grade[0] ? '–' + f.fibrosis.grade[1] : ''}` : '—'],
         ['Ring sideroblasts', f.ringSideroblasts.state || '—'],
         ['Karyotype', f.genetics.karyotypeStatus || 'not recorded'],
@@ -144,7 +150,8 @@ function dxSummaryHTML(f) {
         ['FLT3-ITD', say(f.genetics.flt3Itd, 'present', 'not detected')],
         ['TP53', f.genetics.tp53 === true
             ? 'mutated' + (f.genetics.tp53Vaf !== null ? ` (VAF ${f.genetics.tp53Vaf}%)` : '') +
-              (f.genetics.tp53MultiHit === true ? ', multi-hit' : '')
+              (f.genetics.tp53MultiHit === true ? ', multi-hit'
+                  : (f.genetics.tp53Presumptive === true ? ', probably multi-hit' : ''))
             : say(f.genetics.tp53, 'mutated', 'no')],
         ['Prior therapy', say(f.history.priorTherapy, 'yes', 'no')],
         ['Antecedent', f.history.antecedent || '—'],
@@ -180,11 +187,13 @@ function dxSummaryHTML(f) {
         ['Immature granulocytes (blood)', (function () {
             const g = f.immatureGranulocytes;
             if (g.pct === null) return '—';
-            return `${dxPct(g.pct)}%` + (g.basis === 'analyzer' ? ' (analyzer)' : '') +
+            return `${dxPct(g.pct)}%` + (g.basis === 'differential' ? '' : ` (${g.basis})`) +
                 (g.increased === true ? ' — increased' : '') +
                 (g.myelocytePeak === true ? ', myelocyte peak' : '');
         })()],
         ['Leukoerythroblastosis', say(f.leukoerythroblastosis, 'yes', 'no')],
+        ['Blood smear', [f.bloodSmear.dysgranulopoiesis ? 'dysplastic neutrophils' : '',
+            f.bloodSmear.teardrops ? 'teardrop cells' : ''].filter(Boolean).join(', ') || '—'],
         ['Splenomegaly', say(f.clinical.splenomegaly, 'palpable', 'absent')],
         ['LDH', say(f.clinical.ldhElevated, 'elevated', 'normal')],
         ['Serum EPO', say(f.clinical.epoSubnormal, 'subnormal', 'not subnormal')],

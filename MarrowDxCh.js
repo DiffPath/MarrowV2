@@ -3,7 +3,7 @@
 
    Split out of the single MarrowDx.js; see MarrowDxKernel.js for the file
    header, the point ladder and the three-valued contract every rule here
-   depends on. Loads last of the five family files.
+   depends on. Loads before MarrowDxBmf.js, which reads its exclusions.
    ========================================================================= */
 
 /* ----------------------------------------------------------------------------
@@ -172,11 +172,67 @@ function dxVexasNote(f) {
    the NGS sense and nothing else here looked at it — so clonal hematopoiesis was
    offered on a marrow that is chronic myeloid leukemia by definition. It is the
    single clearest "feature diagnostic for a defined myeloid neoplasm" there is. */
+/* AND MULTI-HIT TP53 IS NOT, THOUGH IT WAS. The lesions above are each a neoplasm on their
+   own; MDS-biTP53 still needs its dysplasia ("Essential: cytopenia ...; dysplasia involving
+   one or more lineages", docs/who/mds-bitp53.md), and that chapter describes biallelic TP53
+   in clonal hematopoiesis. With it on this list a cytopenic, bland marrow carrying two
+   TP53 mutations was refused by MDS for want of dysplasia and by CCUS for want of a
+   defined neoplasm, and nothing at all was offered. ICC 2022 does call it MDS: see
+   dxCcusIcc. */
+function dxDefinedNeoplasm(f, del5q) {
+    return dxAnyOf([f.genetics.amlDefining.present, f.genetics.npm1, del5q, dxPhiladelphia(f)]);
+}
+
 const dxExcludeDefinedNeoplasm = ['a genetic abnormality defining a myeloid neoplasm is present',
-    function (f) {
-        return dxAnyOf([f.genetics.amlDefining.present, f.genetics.npm1,
-            f.genetics.del5q, f.genetics.tp53MultiHit, f.drivers.bcrAbl]);
-    }];
+    function (f) { return dxDefinedNeoplasm(f, f.genetics.del5q); }];
+
+/* FOR CHIP AND CCUS, DEL(5q) DEFINES A NEOPLASM ONLY WHERE THE CASE CAN BE MDS-5q, which needs
+   anemia, dysplasia, and neither −7/del(7q) nor a complex karyotype. Read as a lesion it took a
+   del(5q) marrow with thrombocytopenia alone, or with monosomy 7, off all of these after MDS-5q
+   had refused it, and prefibrotic PMF was what the list had left. WHO-HAEM5 has it as CCUS ("or a
+   clonal chromosomal abnormality", docs/who/ccus.md) and ICC as MDS, so the CCUS rule prints
+   both names (dxCcusIcc). The same distinction dxMds5qTakesCase makes for MDS-LB. Aplastic anemia
+   keeps the lesion: whatever else del(5q) means in a hypocellular marrow, it argues against
+   that. */
+function dxMds5qDefines(f) {
+    const takes = dxMds5qTakesCase(f);
+    if (takes !== true) return takes;
+    return f.dysplasia.any === false ? false : dxGate.mdsAnemia[1](f);
+}
+
+const dxExcludeNeoplasmMet = [dxExcludeDefinedNeoplasm[0],
+    function (f) { return dxDefinedNeoplasm(f, dxMds5qDefines(f)); }];
+
+/* THE KARYOTYPE ANSWERS FOR BCR::ABL1 ON THIS CLAUSE. No control records the fusion any more,
+   so its null could never resolve, and CHIP, CCUS, ICUS and aplastic anemia read as waiting
+   for a study on cases where every study was in. Chromosome analysis shows the t(9;22) or a
+   variant of it in all but about 1% of CML (docs/who/mpn-cml.md), which is enough to say that
+   a marrow with a resulted karyotype is not one. The abnormality list has no t(9;22), so a
+   pasted report that mentions it leaves the question open. The MPN gates do not use this:
+   they ask for the molecular test. */
+function dxPhiladelphia(f) {
+    if (f.drivers.bcrAbl !== null) return f.drivers.bcrAbl;
+    if (f.genetics.karyotypeStatus !== 'resulted') return null;
+    return /9;(?:\w+;)?22|BCR|ABL1|philadelphia/i.test(f.genetics.karyotypeText || '') ? null : false;
+}
+
+/* WHERE ICC 2022 GIVES CCUS AN MDS NAME. "Cytopenic cases with del(5q), multihit TP53
+   mutation, or -7/del(7q) or complex karyotype that lack dysplasia or excess blasts are
+   classified as MDS with del(5q), MDS with mutated TP53, or MDS, NOS" (docs/who/
+   icc-2022-arber-blood.md); the last is Table 20's "MDS, NOS without dysplasia". Its next
+   sentence is that "neither dysplasia nor ring sideroblasts are required to diagnose MDS-SF3B1".
+   WHO-HAEM5 requires the dysplasia. ICC's multi-hit includes one mutation above 10% VAF in a
+   complex karyotype. */
+function dxCcusIcc(f) {
+    const g = f.genetics;
+    if (g.tp53MultiHit === true ||
+        (g.tp53Presumptive === true && (g.tp53Vaf === null || g.tp53Vaf > 10))) {
+        return 'MDS with mutated TP53';
+    }
+    if (dxMds5qTakesCase(f) === true) return 'MDS with del(5q)';
+    if (g.del5q === true || g.minus7 === true || g.complex === true) return 'MDS, NOS without dysplasia';
+    return dxMdsSf3b1TakesCase(f) === true && dxIccSf3b1(f) ? 'MDS with mutated SF3B1' : null;
+}
 
 /* Sub-threshold clones are excluded; UNMEASURED ones are not. `chClone` is
    tri-valued, and only its `false` — every reported fraction below the bar — is a
@@ -191,6 +247,20 @@ const dxExcludeDefinedNeoplasm = ['a genetic abnormality defining a myeloid neop
 const dxExcludeSubthresholdClone = ['the clone is below the diagnostic threshold ' +
     '(VAF <2%, or <4% for an X-linked gene in a male)',
     function (f) { return f.genetics.chClone === false; }];
+
+/* MULTIFOCAL AGGREGATES OF SPINDLED MAST CELLS ARE SYSTEMIC MASTOCYTOSIS, a myeloid
+   neoplasm this table has no rule for. That is a gap, and not a reason to report the
+   marrow as clonal hematopoiesis, an idiopathic cytopenia or no neoplasm. Only a
+   demonstrated aggregate acts: CD117 is not a stain every marrow gets. */
+const dxExcludeMastCells = ['aggregates of spindled mast cells are present',
+    function (f) { return f.otherProcess.mastCellAggregates === true; }];
+
+/* AN AUER ROD IS A NEOPLASTIC MYELOBLAST WHATEVER THE COUNT, so none of the four can
+   stand beside one: CHIP and CCUS need the "absence of features diagnostic for defined
+   myeloid neoplasms" (docs/who/ccus.md), and the rod by itself is what makes MDS-IB2. It
+   can only ever be true or null (findingAuerRods). */
+const dxExcludeAuerRods = ['Auer rods are present',
+    function (f) { return f.blasts.auerRods === true; }];
 
 
 /* WHICH CYTOPENIAS, NAMED, for the no-neoplasm comment. That rule no longer
@@ -212,11 +282,30 @@ function dxCytopeniasNamed(f) {
    positive result, applied to a negative one. An uncounted marrow simply drops the
    clause; the candidate is `incomplete` in that case anyway and the Scoring view
    says which criterion is outstanding. */
+/* MEGAKARYOCYTES OF AN MPN, ON THE FOUR RULES THAT SAY THERE IS NONE. "In immune
+   thrombocytopenic purpura and other autoimmune or reactive states, bone marrow biopsy
+   histology may show increased numbers of megakaryocytes, but these would be normal in size
+   or even smaller than normal and lack the characteristic atypia" (docs/who/mpn-et.md), and
+   CCUS requires the "absence of features diagnostic for defined myeloid neoplasms"
+   (docs/who/ccus.md). An `expects`, so a marrow described this way is contested rather than
+   a confirmed unremarkable one. It may not exclude: the reading is poorly reproducible
+   (see dxMpn in MarrowDxMpn.js). */
+const dxNoMpnMegakaryocytes = ['no megakaryocyte atypia of a myeloproliferative neoplasm', 0, -3,
+    function (f) { return dxNot(f.megakaryocytes.atypia); }];
+
+/* What those four comments say when it is contradicted, in place of "no morphologic evidence
+   of a myeloid neoplasm" where they say that. */
+function dxMpnAtypiaText(f) {
+    return f.megakaryocytes.atypia === true
+        ? 'Atypical megakaryocytes are present, and a myeloproliferative neoplasm is not excluded.' : '';
+}
+
 function dxBlandMarrowText(f) {
     const observed = [];
     if (dxNot(f.dysplasia.any) === true) observed.push('there is no significant dysplasia');
-    if (dxBelow(f.blasts.marrow, 5) === true) {
-        observed.push(`blasts are not increased (${dxPct(f.blasts.marrow)}%)`);
+    if (dxGate.lowBlastsBoth[1](f) === true) {
+        observed.push('blasts are not increased' +
+            (f.blasts.marrow === null ? '' : ` (${dxPct(f.blasts.marrow)}%)`));
     }
     if (!observed.length) return '';
     return dxCap(observed.join(', and ')) + '.';
@@ -245,6 +334,77 @@ function dxBlandMarrowText(f) {
    finding and the comment cannot drift from the gate.
 ------------------------------------------------------------------------------ */
 
+/* A clonal chromosome abnormality, as a finding: true for anything named on the
+   karyotype, false only once a karyotype has resulted without one. */
+function dxCytogeneticClone(f) {
+    return f.genetics.abnormalities.length ? true
+        : (f.genetics.karyotypeStatus === 'resulted' ? false : null);
+}
+
+/* A somatic mutation that counts as a clone. One reported only below the diagnostic
+   allele fraction does not: the criterion is "a variant allele frequency (VAF) of >= 2%
+   (>= 4% for X-linked gene mutations in male patients)". */
+function dxSomaticClone(f) {
+    return f.genetics.chClone === false ? false : f.genetics.anySomatic;
+}
+
+/* THE CLONE CCUS IS DEFINED BY, AND EITHER OF TWO FINDINGS IS ONE: "detection of one
+   or more somatic mutations ... or a clonal chromosomal abnormality" (docs/who/ccus.md,
+   Essential). The rule read only the first, so a pancytopenic marrow with monosomy 7
+   and a negative panel was called idiopathic with a clone in hand. */
+function dxCytopeniaClone(f) {
+    return dxAnyOf([dxSomaticClone(f), dxCytogeneticClone(f)]);
+}
+
+/* The karyotype half of that sentence, as a finding for the comment. */
+function dxCytogeneticCloneText(f) {
+    return addCommas(f.genetics.abnormalities.map(function (k) { return ancAbnPhrase(k); }));
+}
+
+/* THE MARROW ACCOUNTS FOR THE BLOOD COUNT: a missing lineage, a markedly hypocellular
+   marrow, a plasma cell or lymphoid infiltrate, or another process shown by a stain ordered to
+   find it. "Unexplained" and "idiopathic" are false of such a case whatever else is on it. */
+function dxMarrowExplainsCytopenia(f) {
+    return dxAnyOf([dxLineageMissing(f), dxMarkedlyHypocellular(f), dxPlasmaExplains(f),
+        dxLymphoidExplains(f), f.otherProcess.metastasis, f.otherProcess.amyloid,
+        f.otherProcess.organisms]);
+}
+
+/* A LINEAGE THE MARROW IS NOT MAKING. Shared with the registry's `lineageAplasia`, which
+   charges the three categories that call the cytopenia unexplained. A granulocytic line
+   arrested before its neutrophils, or mostly gone, is one of them where the neutrophils are
+   low: the blood count is missing exactly what the marrow stopped short of. */
+function dxLineageMissing(f) {
+    const gran = f.lineages.granulocytic;
+    return dxAnyOf([f.lineages.erythroid.nearAbsent, gran.absent, f.lineages.megakaryocytic.absent,
+        dxAllOf([f.cytopenia.neutropenia, dxAnyOf([gran.maturationArrest, gran.markedlyDecreased])])]);
+}
+
+/* HAS ANYTHING BEEN RECORDED ABOUT THIS CASE? A blood count or a marrow finding, and
+   not the template, the age or a study's status, none of which is a finding. This is
+   what puts the reference category in the comparison (`baseline`, on noNeoplasm). */
+function dxCaseEntered(f) {
+    const given = function (v) { return v !== null && v !== undefined; };
+    return [f.counts.wbc, f.counts.hgb, f.counts.hct, f.counts.plt, f.counts.anc,
+        f.counts.monocyteAbs, f.cytopenia.any, f.blasts.marrowBand, f.blasts.circulating,
+        f.dysplasia.any, f.dysplasia.erythroid.atLeast10, f.dysplasia.myeloid.atLeast10,
+        f.dysplasia.megakaryocytic.atLeast10, f.cellularity.ends, f.cellularity.quality,
+        f.fibrosis.grade].some(given) || f.megakaryocytes.assessed === true;
+}
+
+/* THE AGE TIER ON A CLONE, FOR CHIP AND CCUS. "CH is rare in individuals younger than
+   40 years of age, increases steadily in incidence in those aged > 65 years, and
+   affects 10-40% of elderly individuals" (docs/who/ch-clonal-hematopoiesis.md). It is
+   a statement about how often a clone will be FOUND, so it stops applying the moment
+   one has been: a TET2 mutation in a cytopenic 30-year-old is no less CCUS for being
+   unusual. */
+function dxClonePrior(base, clone) {
+    return function (f) {
+        if (f.age === null || clone(f) === true) return base;
+        return base - (f.age < 40 ? 3 : (f.age < 60 ? 1 : 0));
+    };
+}
+
 /* ---- Boundaries ---- */
 dxRules.push(
     /* ---- Boundaries ------------------------------------------------------ */
@@ -271,8 +431,9 @@ dxRules.push(
            be. CHIP is the one member that needs a positive molecular result AND an
            intact blood count, so it is the least often reached of the four and sits
            a tier below its siblings rather than with them. */
-        prior: 0,
-        priorReason: 'a boundary outcome, but the only one needing both a clone and intact counts',
+        prior: dxClonePrior(-1, function (f) { return f.genetics.chDrivers.present; }),
+        priorReason: 'a boundary outcome, but the only one needing both a clone and intact counts; ' +
+            'rare under 40',
         who: 'Clonal hematopoiesis of indeterminate potential (CHIP)',
         /* Both classifications use the term unchanged, so naming ICC here would
            imply a divergence that is not there — the same rule the AML table
@@ -300,9 +461,11 @@ dxRules.push(
                 function (f) { return f.genetics.chDrivers.present; }],
             ['no unexplained cytopenia', function (f) { return dxNot(f.cytopenia.any); }],
             ['no dysplasia meeting threshold', function (f) { return dxNot(f.dysplasia.any); }],
-            dxGate.lowBlasts
+            dxGate.lowBlastsBoth
         ],
-        excludes: [dxExcludeDefinedNeoplasm, dxExcludeSubthresholdClone],
+        excludes: [dxExcludeNeoplasmMet, dxExcludeSubthresholdClone, dxExcludeMastCells,
+            dxExcludeAuerRods],
+        expects: [dxNoMpnMegakaryocytes],
         supports: [
             /* THE LABEL USED TO RECITE THE GATES AND THE POINTS USED TO PAY FOR THEM.
                It read "a clonal marker with intact counts and no morphologic evidence
@@ -336,13 +499,18 @@ dxRules.push(
             const parts = [];
             const clone = dxChCloneText(f);
             if (ctx.mode === 'addendum') parts.push(DX_ADDENDUM_LEAD);
-            parts.push('The marrow shows no morphologic evidence of a myeloid neoplasm, and there ' +
-                'is no cytopenia.');
+            const atypia = dxMpnAtypiaText(f);
+            parts.push(atypia ? `There is no cytopenia. ${atypia}`
+                : 'The marrow shows no morphologic evidence of a myeloid neoplasm, and there ' +
+                  'is no cytopenia.');
 
             /* THE FINDING, ONLY WHERE THERE IS ONE — never printed from the criterion. */
             if (dxFindingReported(f.genetics.chDrivers.present)) {
                 parts.push(clone ? `Molecular studies show ${clone}.`
                     : 'Molecular studies show a mutation in a clonal hematopoiesis driver gene.');
+            }
+            if (dxCytogeneticClone(f) === true) {
+                parts.push(`Cytogenetic studies show ${dxCytogeneticCloneText(f)}.`);
             }
 
             const prefix = dxConfirmationPrefix(ctx.rule, f);
@@ -371,31 +539,43 @@ dxRules.push(
         family: 'boundary',
         who: 'Clonal cytopenia of undetermined significance (CCUS)',
         icc: null,
-        /* A CYTOPENIA WITH A CLONE AND NO DYSPLASIA IS ONE OF THE COMMONEST THINGS
-           A MARROW SENT FOR "RULE OUT MDS" ACTUALLY IS, and this rule scored a prior
-           of zero while chronic myeloid leukemia scored +2. The word is in the
-           entity's name: cytopenia is the presenting problem in most of the marrows
-           this table is consulted about, and only a minority of those marrows are
-           myelodysplastic. */
-        prior: 1,
-        priorReason: 'a clonal cytopenia without dysplasia is among the commonest outcomes of a ' +
-            'marrow evaluated for unexplained cytopenia',
+        iccFor: dxCcusIcc,
+        diverges: function (f) { return dxCcusIcc(f) !== null; },
+        divergence: 'ICC classifies a cytopenic marrow with del(5q), an SF3B1 mutation, multi-hit TP53, ' +
+            '−7/del(7q) or a complex karyotype as MDS without requiring dysplasia. WHO-HAEM5 requires ' +
+            'dysplasia and keeps it CCUS.',
+        /* "CCUS IS A MORE FREQUENT DIAGNOSIS THAN MDS IN CYTOPENIC PATIENTS" (Kwok,
+           Blood 2015;126:2355): 35% of the unexplained cytopenias that were not MDS
+           carried a clone, which is about 29 marrows in 100 against MDS's 17 and
+           ICUS's 54. One doubling under ICUS, and the two are one point apart. */
+        prior: dxClonePrior(0, function (f) { return dxCytopeniaClone(f); }),
+        priorReason: 'about 29% of marrows taken for an unexplained cytopenia; rare under 40',
         /* The clone IS the entity — see the block above. The cytopenia is what
            separates this from CHIP and is available from the count; the clone is
            what separates it from ICUS and is not. */
         definedBy: {
-            finding: function (f) { return f.genetics.anySomatic; },
-            phrase: 'a somatic mutation',
-            study: 'molecular'
+            finding: dxCytopeniaClone,
+            /* Whichever study can still show one: once the panel is negative it is the
+               karyotype that is being waited for. */
+            phrase: function (f) {
+                return dxSomaticClone(f) === false ? 'a clonal abnormality' : 'a somatic mutation';
+            },
+            study: function (f) { return dxSomaticClone(f) === false ? 'cytogenetic' : 'molecular'; }
         },
         requires: [
             dxGate.cytopenia,
             ['no dysplasia meeting threshold', function (f) { return dxNot(f.dysplasia.any); }],
-            ['a somatic mutation is present', function (f) { return f.genetics.anySomatic; }],
-            dxGate.lowBlasts
+            [function (f) {
+                return dxSomaticClone(f) === false
+                    ? 'a clonal cytogenetic abnormality is present'
+                    : 'a somatic mutation or other clonal marker is present';
+            }, dxCytopeniaClone],
+            dxGate.lowBlastsBoth
         ],
-        excludes: [dxExcludeDefinedNeoplasm, dxExcludeSubthresholdClone],
-        /* THE CLONE MOVED TO THE REGISTRY, as dxLikelihood.anySomatic. It was
+        excludes: [dxExcludeNeoplasmMet, dxExcludeSubthresholdClone, dxExcludeMastCells,
+            dxExcludeAuerRods],
+        expects: [dxNoMpnMegakaryocytes],
+        /* THE CLONE MOVED TO THE REGISTRY, as dxLikelihood.clone. It was
            `['clonal marker without morphologic dysplasia', 3, …]` — the same label
            laundering CHIP's clause carried, since the predicate tests only the clone
            and "without morphologic dysplasia" is a gate — and the same finding was
@@ -409,20 +589,22 @@ dxRules.push(
             const parts = [];
             const clone = dxChCloneText(f);
             if (ctx.mode === 'addendum') parts.push(DX_ADDENDUM_LEAD);
-            parts.push(dxBlandMarrowText(f));
+            parts.push(dxBlandMarrowText(f), dxMpnAtypiaText(f));
             if (dxFindingReported(f.genetics.anySomatic)) {
                 parts.push(clone ? `Molecular studies show ${clone}.`
                     : 'Molecular studies show a somatic mutation.');
+            }
+            if (dxCytogeneticClone(f) === true) {
+                parts.push(`Cytogenetic studies show ${dxCytogeneticCloneText(f)}.`);
             }
 
             /* THE CLAUSE THAT MOVES WITH THE MOOD: the cytopenia is the half in
                hand, so it is the half the conditional keeps. */
             const prefix = dxConfirmationPrefix(ctx.rule, f);
+            const line = dxNameLine(ctx.rule.who, dxCcusIcc(f));
             parts.push(prefix
-                ? prefix + 'the findings would be consistent with clonal cytopenia of ' +
-                  'undetermined significance (CCUS).'
-                : 'With an unexplained cytopenia, the findings are consistent with clonal ' +
-                  'cytopenia of undetermined significance (CCUS).');
+                ? `${prefix}the findings would be consistent with ${line}.`
+                : `With an unexplained cytopenia, the findings are consistent with ${line}.`);
             parts.push('Other causes of the cytopenia should be excluded.');
             parts.push(dxChRiskText(f, 'ccus'));
             parts.push('Follow-up of the blood counts is recommended.');
@@ -442,13 +624,17 @@ dxRules.push(
            and the commoner side, since most unexplained cytopenias that get a marrow
            never turn up a clone. */
         prior: 1,
-        priorReason: 'an unexplained cytopenia with no clone and no dysplasia is among the ' +
-            'commonest outcomes of a marrow evaluated for unexplained cytopenia',
+        priorReason: 'about 54% of marrows taken for an unexplained cytopenia',
         requires: [
             dxGate.cytopenia,
             ['no dysplasia meeting threshold', function (f) { return dxNot(f.dysplasia.any); }],
-            ['no somatic mutation identified', function (f) { return dxNot(f.genetics.anySomatic); }],
-            dxGate.lowBlasts
+            /* A variant below CCUS's allele fraction leaves the cytopenia idiopathic:
+               cases "without meeting diagnostic criteria for CCUS ... should be termed
+               'idiopathic cytopenia of unknown significance'" (docs/who/ccus.md). */
+            ['no somatic mutation identified', function (f) { return dxNot(dxSomaticClone(f)); }],
+            ['no clonal cytogenetic abnormality identified',
+                function (f) { return dxNot(dxCytogeneticClone(f)); }],
+            dxGate.lowBlastsBoth
         ],
         /* THE SIBLINGS CARRIED THIS AND ICUS DID NOT, which showed up as an
            idiopathic cytopenia offered on a BCR::ABL1-positive marrow: the fusion
@@ -457,7 +643,8 @@ dxRules.push(
            myeloid neoplasm is in hand — the same criterion CHIP and CCUS state, and
            there is no reason this branch of the same decision tree should be the
            one that omits it. */
-        excludes: [dxExcludeDefinedNeoplasm],
+        excludes: [dxExcludeDefinedNeoplasm, dxExcludeMastCells, dxExcludeAuerRods],
+        expects: [dxNoMpnMegakaryocytes],
         /* THE LABEL AND THE PREDICATE DID NOT MATCH, and the repair introduced a
            second defect that the extended audit then caught.
 
@@ -469,14 +656,14 @@ dxRules.push(
            broke the polarity: an absence paying a positive, in a `supports` clause,
            in the exact week the doctrine against that was written down.
 
-           It is now dxLikelihood.anySomatic's `against` limb, which is where an
+           It is now dxLikelihood.clone's `against` limb, which is where an
            absence belongs. NOT an `expects` clause: a false `expects` pushes the rule
            into the `contested` bucket, and a resulted-negative panel is the finding
            this category is MADE of rather than evidence against it. */
         comment: function (f, ctx) {
             const parts = [];
             if (ctx.mode === 'addendum') parts.push(DX_ADDENDUM_LEAD);
-            parts.push(dxBlandMarrowText(f));
+            parts.push(dxBlandMarrowText(f), dxMpnAtypiaText(f));
 
             /* THE HONEST ANSWER DEPENDS ON WHETHER ANYONE SEQUENCED: an unsequenced
                cytopenia is not ICUS, it is a cytopenia nobody has tested for
@@ -484,6 +671,10 @@ dxRules.push(
             if (f.genetics.anySomatic === false) {
                 parts.push('No somatic mutation is identified. The findings are consistent with ' +
                     'idiopathic cytopenia of undetermined significance (ICUS).');
+            } else if (dxSomaticClone(f) === false) {
+                parts.push('The somatic mutation is below the 2% VAF threshold for CCUS (4% for an ' +
+                    'X-linked gene in a male). The findings are consistent with idiopathic ' +
+                    'cytopenia of undetermined significance (ICUS).');
             } else if (f.genetics.ngsOutstanding) {
                 parts.push('Pending molecular studies, the findings are provisionally those of ' +
                     'idiopathic cytopenia of undetermined significance (ICUS).');
@@ -504,9 +695,14 @@ dxRules.push(
         /* THE COMMONEST THING A MARROW IS. A specimen sent to answer "is this a
            myeloid neoplasm?" more often is not one than is one, and this rule
            scored nothing for that while the myeloproliferative rules scored the top
-           of the band on general-population incidences. */
+           of the band on general-population incidences.
+
+           IT IS THE REFERENCE THE WHOLE BAND IS MEASURED FROM, and so `baseline`: it
+           is in the comparison from the first value entered, since a likelihood
+           ranked against everything except the commonest answer is not one. */
         prior: 2,
         priorReason: 'most marrows evaluated for a suspected myeloid neoplasm are not one',
+        baseline: dxCaseEntered,
         /* *** THE CYTOPENIA GATE IS GONE, AND ITS REMOVAL IS THE POINT OF THIS RULE. ***
 
            It read `['no cytopenia', f => dxNot(f.cytopenia.any)]`, so recording
@@ -532,8 +728,9 @@ dxRules.push(
            blood count says. */
         requires: [
             ['no dysplasia meeting threshold', function (f) { return dxNot(f.dysplasia.any); }],
-            dxGate.lowBlasts
+            dxGate.lowBlastsBoth
         ],
+        expects: [dxNoMpnMegakaryocytes],
         /* *** BOTH POSITIVE CLAUSES ARE GONE, AND THEY WERE THE AUDIT'S OWN BLIND
            SPOT. *** They read `['all assessed lineages unremarkable', 3, …]` and
            `['no excess blasts', 2, …]` — two absences paying five points between
@@ -556,7 +753,7 @@ dxRules.push(
         supports: [
             /* A CLONE DOES NOT UNMAKE THIS STATEMENT — the absence of morphologic
                features of a myeloid neoplasm is precisely what CHIP requires — but
-               it does make it the wrong headline. Now dxLikelihood.anySomatic's
+               it does make it the wrong headline. Now dxLikelihood.clone's
                `noNeoplasm` weight, stated beside CCUS's and ICUS's rather than three
                rules away from them.
 
@@ -604,13 +801,19 @@ dxRules.push(
            reactive marrow, which is most of them, would read as awaiting a study
            nobody ordered. That is the same objection that keeps the clone a support
            rather than a gate, and dxExcludeSubthresholdClone answers it the same
-           way: only a demonstrated finding may act here, and silence is silence. */
+           way: only a demonstrated finding may act here, and silence is silence.
+
+           DEL(5q) ENDS IT UNLESS MDS-5q HAS REFUSED THE CASE (dxMds5qDefines). It then stands
+           where −7 does, a clone in a marrow that shows no neoplasm. */
         excludes: [
             ['a genetic abnormality defining a myeloid neoplasm has been demonstrated',
                 function (f) {
                     return dxAnyOf([f.genetics.amlDefining.present, f.genetics.npm1,
-                        f.genetics.del5q, f.genetics.tp53MultiHit, f.drivers.bcrAbl]) === true;
-                }]
+                        f.genetics.del5q === true && dxMds5qDefines(f) !== false,
+                        f.genetics.tp53MultiHit, f.drivers.bcrAbl]) === true;
+                }],
+            dxExcludeMastCells,
+            dxExcludeAuerRods
         ],
         /* THE COMMENT THIS RULE NEVER HAD. It fell through to the generic
            dxComment, which builds "The findings are best classified as no
@@ -625,17 +828,36 @@ dxRules.push(
         comment: function (f, ctx) {
             const parts = [];
             if (ctx.mode === 'addendum') parts.push(DX_ADDENDUM_LEAD);
-            parts.push(dxBlandMarrowText(f));
-            parts.push('There is no morphologic evidence of a myeloid neoplasm.');
+            const bland = dxBlandMarrowText(f);
+            const cytopenias = dxCytopeniasNamed(f);
+
+            /* THE STATEMENT IS ABOUT THE MARROW, SO IT WAITS FOR ONE. The rule is in the
+               comparison from the first value entered (`baseline`), and off a blood count
+               alone this would report a marrow nobody has described. */
+            if (!bland) {
+                parts.push('If the marrow shows no significant dysplasia or increase in blasts, ' +
+                    'there would be no morphologic evidence of a myeloid neoplasm.');
+                return parts.join(' ');
+            }
+            parts.push(bland);
+            /* A report that never mentions the abnormality reads as one that missed it. */
+            if (dxCytogeneticClone(f) === true) {
+                parts.push(`Cytogenetic studies show ${dxCytogeneticCloneText(f)}.`);
+            }
+            parts.push(dxMpnAtypiaText(f) || 'There is no morphologic evidence of a myeloid neoplasm.');
 
             /* THE CYTOPENIA IS THE QUESTION THE MARROW WAS ASKED, so a bland marrow
-               answers it explicitly rather than by omission. */
-            const cytopenias = dxCytopeniasNamed(f);
-            if (cytopenias.length) {
+               answers it explicitly rather than by omission — unless the marrow does
+               account for it. */
+            /* Fibrosis with no neoplasm to account for it is a finding of its own, and it can
+               account for the blood count. */
+            if (dxBandAtLeast(f.fibrosis.grade, 2) === true) {
+                parts.push(`${dxCap(dxMpnFibrosis(f))} is present; ${DX_SECONDARY_FIBROSIS}`);
+            } else if (cytopenias.length && dxMarrowExplainsCytopenia(f) !== true) {
                 parts.push(`The ${addCommas(cytopenias)} ${cytopenias.length > 1 ? 'are' : 'is'} ` +
                     'not explained by the marrow findings; other causes should be excluded.');
                 /* A clonal cytopenia is morphologically indistinguishable from this. */
-                if (f.genetics.anySomatic === null) {
+                if (f.genetics.anySomatic === null && dxCytogeneticClone(f) !== true) {
                     parts.push('A clonal cytopenia is not excluded without molecular studies.');
                 }
             }

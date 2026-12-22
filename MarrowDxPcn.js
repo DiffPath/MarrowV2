@@ -7,10 +7,11 @@
    events (CRAB/SLiM), none of which this app collects — so the neoplasm rule
    names the umbrella, and every comment in this family says what still has to
    be correlated. The marrow's own two questions ARE answerable from the inputs
-   (f.plasma, MarrowFindings.js): how many plasma cells (the counted aspirate
-   percentage, CD138 as substitute) and whether they are clonal (kappa/lambda
+   (f.plasma, MarrowFindings.js): how many plasma cells (the higher of the
+   aspirate count and CD138) and whether they are clonal (kappa/lambda
    ISH). The 10% line is the one number the family gates on, because it is the
-   one number the classifications put on the marrow itself.
+   one number the classifications put on the marrow itself; how far above it the
+   count is, only scores.
 
    The family exists because the workup selector on the Specimen tab reaches it
    (dxWorkupBonus in MarrowDxEngine.js): choosing "Rule out plasma cell
@@ -22,11 +23,17 @@
    ========================================================================= */
 
 
-/* The one threshold. Counted aspirate percentage first, CD138 as the fallback
-   — whichever f.plasma.marrowPct carries (see findingPlasma). */
-function dxPlasmaAtLeast10(f) {
-    if (f.plasma.marrowPct === null) return null;
-    return f.plasma.marrowPct >= 10;
+/* The one threshold that gates, on whichever percentage f.plasma.marrowPct carries (see
+   findingPlasma). */
+function dxPlasmaAtLeast10(f) { return dxAtLeast(f.plasma.marrowPct, 10); }
+
+function dxPlasmaBetween(f, low, below) {
+    return dxAllOf([dxAtLeast(f.plasma.marrowPct, low), dxBelow(f.plasma.marrowPct, below)]);
+}
+
+/* Enough plasma cells to account for a cytopenia: 10% or more, unless they are polytypic. */
+function dxPlasmaExplains(f) {
+    return f.plasma.clonal === false ? false : dxPlasmaAtLeast10(f);
 }
 
 /* "a clonal (kappa-restricted) plasma cell population comprising approximately
@@ -59,8 +66,9 @@ dxRules.push(
         family: 'pcn',
         who: 'Plasma cell neoplasm',
         icc: null,
-        prior: 0,
-        priorReason: 'plasma cell myeloma incidence is roughly 4-5 per 100 000 person-years',
+        // "2% were younger than 40 years" of 1027 (Kyle, Mayo Clin Proc 2003;78:21).
+        prior: function (f) { return f.age !== null && f.age < 40 ? -2 : 0; },
+        priorReason: 'plasma cell myeloma incidence is roughly 4-5 per 100 000 person-years; rare under 40',
         requires: [
             ['a clonal plasma cell population', function (f) { return f.plasma.clonal; }],
             ['plasma cells at or above 10% of marrow cells', dxPlasmaAtLeast10]
@@ -71,8 +79,21 @@ dxRules.push(
                been done lost to ICUS on an anemia and a prior (synthetic-cohort run,
                genetics resulted: 28 points of plasma cell neoplasm cases recovered,
                no other presentation moved, including relative plasmacytosis in
-               aplastic anemia). */
-            ['plasma cells at or above 10% of marrow cells', 4, dxPlasmaAtLeast10],
+               aplastic anemia).
+
+               THREE RUNGS, BECAUSE THE PERCENTAGE IS THE EVIDENCE. Flat at +4, a marrow with
+               65% plasma cells and an anemia tied with an idiopathic cytopenia. Just over 10%,
+               77 of 147 marrows taken for suspected myeloma were reactive (CD138; Warnnissorn,
+               Hematology 2020;25:292), so that rung stays where it was. Well above it reactive
+               cases are individual reports: a systematic review found 146 patients in 87
+               articles (Munoz de Toro, J Clin Pathol 2024;77:802). No series gives a rate by
+               percentage, so +6 from 20% is a judgment. A clonal 60% defines myeloma by itself
+               (Rajkumar, Lancet Oncol 2014;15:e538). */
+            ['plasma cells 10-19% of marrow cells', 4, function (f) { return dxPlasmaBetween(f, 10, 20); }],
+            ['plasma cells 20-59% of marrow cells', 6, function (f) { return dxPlasmaBetween(f, 20, 60); }],
+            ['plasma cells 60% or more of marrow cells', 8, function (f) {
+                return dxAtLeast(f.plasma.marrowPct, 60);
+            }],
             ['light-chain restriction', 3, function (f) { return f.plasma.clonal; }],
             /* The reading short of restriction: suggestive, so it scores a
                point and moves no gate - the clonality question stays open

@@ -117,7 +117,7 @@
   Not performed) that pasting into the box answers for you, plus the variant list. It still parses
   the clinically significant variants and their VAFs out of a pasted NGS report and still lets them
   be typed by hand. The **BCR::ABL1** row, the **Clinical** block (sex, splenomegaly, LDH, serum EPO)
-  and the **History** block are off screen, as is the cytogenetic abnormality list — every reader
+  and the **History** block are off screen — every reader
   survives and answers the "nobody has said" value, so nothing throws and nothing leaves the
   differential; those entities simply lose their genetic points and compete on morphology, with an
   unanswered gate landing them in `pending`, which `DX_TIER` ranks level with `supported`.

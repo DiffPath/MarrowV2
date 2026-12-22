@@ -78,6 +78,25 @@ function dxIccName(name, f) {
     return q.length ? name + ', ' + q.join(', ') : name;
 }
 
+/* A CEBPA mutation of the kind that defines a type: see the note over the amlCebpa rule. */
+function dxCebpaMutation(f) {
+    return f.genetics.cebpa === true && f.genetics.cebpaDefining === false ? false : f.genetics.cebpa;
+}
+
+function dxCebpaGermline(f) {
+    if (f.genetics.cebpa !== true) return '';
+    return f.genetics.cebpaBiallelic === true
+        ? 'A biallelic CEBPA mutation raises the possibility of a germline variant; ' +
+          'germline testing and genetic counseling should be considered.'
+        : 'About 10% of CEBPA-mutated AML arises on a germline variant; germline testing ' +
+          'should be considered.';
+}
+function dxCebpaGermlineCheck(f) {
+    if (f.genetics.cebpa !== true) return '';
+    return 'Germline testing is done on cultured skin fibroblasts; a mutation persisting ' +
+        'in remission at a VAF near 50% is suspicious.';
+}
+
 /* THE DEFINING-LESION AML TYPES, as a data table — the same bargain every tab in
    this app makes. Eight of these rules are structurally identical (one karyotype
    finding gates them, the blast count only scores), so they are one factory over
@@ -96,18 +115,42 @@ function dxIccName(name, f) {
    `iccFallback` supplies rather than inventing a name ICC does not print. */
 const DX_ICC_RARE = 'AML with other rare recurring translocations';
 
+/* THE PRIORS. AML as a whole is 4.3 per 100 000 a year in the US against MDS's 4.2
+   (Shallis, Blood Rev 2019;36:70), so it stands level with the MDS family at -1 and
+   each type at -1 plus log2 of its share, which its own chapter gives. An age tier
+   only where a chapter publishes two figures far enough apart to matter. */
 const dxAmlDefining = [
-    { id: 'amlApl', abn: 'pmlRara', urgent: true,
+    /* THE ONE TYPE WHOSE MORPHOLOGY CAN LEAD BEFORE THE KARYOTYPE IS BACK, and the one
+       where it has to: treatment starts on the suspicion. Bundles of Auer rods are
+       "present in most cases" of hypergranular APL and nothing else in this table shows
+       them, so they are paid as the fusion is. Hypergranular cytoplasm and bilobed nuclei
+       are each variant's own description and are seen in other AML, so the two together
+       stay behind the leukemia itself. (docs/who/aml-apl-pml-rara.md; the promyelocyte
+       and platelet counts are in the registry.) */
+    { id: 'amlApl', abn: 'pmlRara', urgent: true, promyelocytesCount: true,
+      prior: -5, priorReason: 'APL is 5-8% of AML in younger patients, and less with age',
       who: 'Acute promyelocytic leukemia with PML::RARA fusion',
-      icc: 'Acute promyelocytic leukemia (APL) with t(15;17)(q24.1;q21.2)/PML::RARA' },
+      icc: 'Acute promyelocytic leukemia (APL) with t(15;17)(q24.1;q21.2)/PML::RARA',
+      supports: [
+          ['bundles of Auer rods', 8, function (f) { return f.blasts.auerBundles; }],
+          ['hypergranular cytoplasm', 3, function (f) { return f.blasts.hypergranular; }],
+          ['bilobed nuclei', 2, function (f) { return f.blasts.bilobed; }]
+      ] },
 
     { id: 'amlRunx1t1', abn: 'runx1Runx1t1',
+      prior: -6, priorReason: 'AML with RUNX1::RUNX1T1 is 1-5% of AML',
       who: 'Acute myeloid leukemia with RUNX1::RUNX1T1 fusion',
       icc: 'AML with t(8;21)(q22;q22.1)/RUNX1::RUNX1T1' },
 
     { id: 'amlCbfb', abn: 'cbfbMyh11',
+      prior: -5, priorReason: 'AML with CBFB::MYH11 is 5-8% of AML in younger patients, and less with age',
       who: 'Acute myeloid leukemia with CBFB::MYH11 fusion',
-      icc: 'AML with inv(16)(p13.1q22) or t(16;16)(p13.1;q22)/CBFB::MYH11' },
+      icc: 'AML with inv(16)(p13.1q22) or t(16;16)(p13.1;q22)/CBFB::MYH11',
+      /* "Usually with morphological features of myelomonocytic differentiation". One
+         point: a quarter or more of all AML is monocytic or myelomonocytic. */
+      supports: [
+          ['monocytoid blasts', 1, function (f) { return f.blasts.monocytoid; }]
+      ] },
 
     /* MULTILINEAGE DYSPLASIA IS THE SUPPORTED CORRELATE HERE; BASOPHILIA IS NOT.
        Dysplasia in two or more lineages is reported in 56-100% of DEK::NUP214
@@ -119,6 +162,7 @@ const dxAmlDefining = [
        "multilineage dysplasia is common", and basophils "may be increased in a
        minority of cases". */
     { id: 'amlDek', abn: 'dekNup214',
+      prior: -7, priorReason: 'AML with DEK::NUP214 is about 1% of AML',
       who: 'Acute myeloid leukemia with DEK::NUP214 fusion',
       icc: 'AML with t(6;9)(p22.3;q34.1)/DEK::NUP214',
       supports: [
@@ -127,12 +171,21 @@ const dxAmlDefining = [
       ] },
 
     { id: 'amlRbm15', abn: 'rbm15Mrtfa', iccFallback: true,
+      prior: function (f) { return f.age !== null && f.age < 5 ? -5 : -8; },
+      priorReason: 'AML with RBM15::MRTFA is under 1% of AML, nearly all of it in infants',
       who: 'Acute myeloid leukemia with RBM15::MRTFA fusion',
       icc: null },
 
     { id: 'amlKmt2a', abn: 'kmt2a',
+      prior: function (f) { return f.age !== null && f.age < 18 ? -3 : -6; },
+      priorReason: 'AML with KMT2A rearrangement is 2-3% of AML in adults and about 20% in children',
       who: 'Acute myeloid leukemia with KMT2A rearrangement',
-      icc: 'AML with KMT2A rearrangement' },
+      icc: 'AML with KMT2A rearrangement',
+      /* "Most cases having monocytic, monoblastic, or myelomonocytic features"
+         (docs/who/aml-kmt2a.md), priced as CBFB::MYH11's is. */
+      supports: [
+          ['monocytoid blasts', 1, function (f) { return f.blasts.monocytoid; }]
+      ] },
 
     /* Dysmegakaryopoiesis — small hypolobated forms — is reported in 90.5% of
        MECOM-rearranged AML and is its morphologic hallmark. It SCORES and never
@@ -141,6 +194,7 @@ const dxAmlDefining = [
        survive checking (5-8%, with 68% of cases thrombocytopenic), so the honest
        statement is "platelets preserved", which is not a finding this app records. */
     { id: 'amlMecom', abn: 'mecom',
+      prior: -7, priorReason: 'AML with MECOM rearrangement is about 1% of AML',
       who: 'Acute myeloid leukemia with MECOM rearrangement',
       icc: 'AML with inv(3)(q21.3q26.2) or t(3;3)(q21.3;q26.2)/GATA2; MECOM(EVI1)',
       supports: [
@@ -161,27 +215,82 @@ const dxAmlDefining = [
       ] },
 
     { id: 'amlNup98', abn: 'nup98', iccFallback: true,
+      prior: -6, priorReason: 'AML with NUP98 rearrangement is about 2% of AML',
       who: 'Acute myeloid leukemia with NUP98 rearrangement',
       icc: null }
 ];
+
+/* BLASTS, AS THIS TYPE COUNTS THEM. "Abnormal promyelocytes in APL are considered
+   equivalent to blasts in terms of blast enumeration" (docs/who/aml-apl-pml-rara.md), so
+   a marrow of 3% blasts and 74% promyelocytes is over every threshold for that one type,
+   and under all of them for the rest. */
+function dxAmlMarrowPct(spec, f) {
+    const blasts = f.blasts.marrow;
+    return spec.promyelocytesCount && blasts !== null && f.blasts.promyelocytes !== null
+        ? blasts + f.blasts.promyelocytes : blasts;
+}
+
+function dxAmlBlastAtLeast(spec, f, threshold) {
+    return dxAtLeast(dxAmlMarrowPct(spec, f), threshold) === true
+        ? true : dxBlastAtLeast(f, threshold);
+}
+
+/* INCREASED BLASTS, WHICH EVERY ONE OF THESE BOXES REQUIRES: "a myeloid neoplasm with
+   increased peripheral blood and/or bone marrow blasts (may be < 20%)". It is what a
+   marrow of 2% blasts most needs to be able to say while the karyotype is out, and nothing
+   said it: on an acute leukemia workup every type kept its place whatever was counted.
+
+   SOFT, BECAUSE THE LESION OUTRANKS IT. An inv(16) at 4% blasts is still that leukemia in
+   WHO-HAEM5 and still an outlier. Increased is MDS-IB's own floor, 5% of marrow or 2% of
+   blood; blood alone can meet it and cannot fail it. */
+function dxAmlIncreasedBlasts(spec) {
+    const floor = spec.promyelocytesCount ? 10 : 5;     // a normal marrow is up to about 8% of the two
+    return [spec.promyelocytesCount ? 'increased blasts or promyelocytes in the marrow or blood'
+        : 'increased blasts in the marrow or blood', 0, -5, function (f) {
+        if (dxAtLeast(f.blasts.circulating, 2) === true) return true;
+        const counted = dxAtLeast(dxAmlMarrowPct(spec, f), floor);
+        if (counted !== null) return counted;
+        /* "Not increased" is said of blasts, and nobody says it of promyelocytes. */
+        const said = dxMarrowBlastAtLeast(f, 5);
+        return spec.promyelocytesCount && said === false ? null : said;
+    }];
+}
+
+/* THE COUNT THAT MAKES IT ACUTE LEUKEMIA, for a comment written before there is one. The
+   residual rule leads its types while the studies are out, so on a form with nothing on it
+   but the acute leukemia workup its sentence was "The findings are diagnostic of acute
+   myeloid leukemia." The types WHO-HAEM5 defines by a lesion have no threshold and need no
+   condition. */
+function dxAmlBlastCondition(min) {
+    return function (f) {
+        return dxBlastAtLeast(f, min) === true ? '' : `blasts are at least ${min}% of marrow or blood cells`;
+    };
+}
+
+function dxAmlConsistentWith(f, line) {
+    const condition = dxAmlBlastCondition(DX_BLAST_AML)(f);
+    return condition ? `If ${condition}, the findings would be consistent with ${line}`
+        : `The findings are consistent with ${line}`;
+}
 
 /* ICC's name for a case, or null when ICC would not call it acute leukemia at
    all. Below 10% blasts ICC has no AML to name — WHO does, having no threshold —
    and returning null is what makes dxDiagnosisLine print the WHO name alone
    rather than asserting an ICC classification the case does not meet. */
 function dxAmlIccFor(spec, f) {
-    if (dxBlastAtLeast(f, DX_BLAST_ICC) === false) return null;
+    if (dxAmlBlastAtLeast(spec, f, DX_BLAST_ICC) === false) return null;
     return dxIccName(spec.icc || (spec.iccFallback ? DX_ICC_RARE : null), f);
 }
 
 /* The findings sentence — what was seen, before what it is called: the blast
    count, and the karyotype finding if there is one. */
-function dxAmlFindings(f, abnKey) {
+function dxAmlFindings(f, abnKey, spec) {
     const parts = [];
-    if (f.blasts.marrow !== null) {
+    /* "Blasts are not increased (3%)" is not a sentence for a marrow of promyelocytes. */
+    if (spec && spec.promyelocytesCount && dxAtLeast(f.blasts.promyelocytes, DX_BLAST_AML) === true) {
+        parts.push(`Blasts and promyelocytes comprise ${dxPct(dxAmlMarrowPct(spec, f))}% of marrow cells.`);
+    } else {
         parts.push(dxBlastSentence(f));
-    } else if (f.blasts.blood !== null) {
-        parts.push(`Blasts comprise ${dxPct(f.blasts.blood)}% of blood leukocytes.`);
     }
     /* THE ABNORMALITY IS REPORTED ONLY IF IT WAS ACTUALLY FOUND. Printed from
        the rule's own lesion, this once read "Cytogenetic studies show
@@ -190,7 +299,7 @@ function dxAmlFindings(f, abnKey) {
     if (abnKey && dxFindingReported(dxAbn(f, abnKey))) {
         parts.push(`Cytogenetic studies show ${ancAbnPhrase(abnKey)}.`);
     }
-    return parts.join(' ');
+    return parts.filter(Boolean).join(' ');
 }
 
 /* BELOW ICC'S 10% FLOOR the two classifications disagree about whether this is
@@ -205,14 +314,14 @@ function dxAmlComment(spec, f, mode, rule) {
     const icc = dxAmlIccFor(spec, f);
     const parts = [];
     if (mode === 'addendum') parts.push(DX_ADDENDUM_LEAD);
-    parts.push(dxAmlFindings(f, spec.abn));
+    parts.push(dxAmlFindings(f, spec.abn, spec));
 
     /* EVERY RULE IN THIS SET IS DEFINED BY ITS LESION, so "diagnostic of" is only
        available once the lesion is in hand; until then the sentence is written
        in the conditional. */
     parts.push(dxClassificationSentence(rule, f, dxNameLine(who, icc), 'diagnostic'));
 
-    if (dxBlastAtLeast(f, DX_BLAST_ICC) === false) parts.push(DX_AML_ICC_BELOW_FLOOR);
+    if (dxAmlBlastAtLeast(spec, f, DX_BLAST_ICC) === false) parts.push(DX_AML_ICC_BELOW_FLOOR);
 
     if (spec.urgent) {
         parts.push(dxDefiningConfirmed(rule, f)
@@ -279,23 +388,25 @@ function dxAmlMrComment(f, mode) {
     /* NONE OF THE THREE ROUTES ESTABLISHED: the category has three ways in and
        this case has taken none of them yet, so the sentence is conditional. */
     if (!whoApplies && !iccName) {
-        parts.push('If a myelodysplasia-related cytogenetic abnormality or gene mutation is ' +
+        const count = dxAmlBlastCondition(DX_BLAST_AML)(f);
+        parts.push(`If ${count ? count + ' and ' : ''}a myelodysplasia-related cytogenetic ` +
+            'abnormality or gene mutation is ' +
             `demonstrated, the findings would be consistent with ${dxTag(whoName, 'WHO-HAEM5')} ` +
             'and AML with myelodysplasia-related gene mutations or cytogenetic abnormalities ' +
             '(ICC 2022).');
     } else if (whoApplies && iccName) {
-        parts.push(`The findings are consistent with ${dxNameLine(whoName, iccName)}.`);
+        parts.push(dxAmlConsistentWith(f, dxNameLine(whoName, iccName) + '.'));
     } else if (whoApplies) {
-        parts.push(`The findings are consistent with ${dxTag(whoName, 'WHO-HAEM5')}.`);
+        parts.push(dxAmlConsistentWith(f, dxTag(whoName, 'WHO-HAEM5') + '.'));
         parts.push(f.history.antecedentMyeloid === true
             ? 'By ICC 2022 the history of MDS is a qualifier, and the case would be classified on ' +
               'its other features.'
             : 'By ICC 2022 this abnormality is not myelodysplasia-related, and the case would be ' +
               'classified on its other features.');
     } else {
-        parts.push(`The findings are consistent with ${dxTag(iccName, 'ICC 2022')}. By WHO-HAEM5 ` +
+        parts.push(dxAmlConsistentWith(f, dxTag(iccName, 'ICC 2022') + '. By WHO-HAEM5 ' +
             'this finding is not myelodysplasia-related, and the case would be classified on its ' +
-            'other features.');
+            'other features.'));
     }
     return parts.filter(Boolean).join(' ');
 }
@@ -311,6 +422,8 @@ function dxAmlRule(spec) {
     return {
         id: spec.id,
         family: 'aml',
+        prior: spec.prior,
+        priorReason: spec.priorReason,
         who: spec.who,
         icc: spec.icc,
         /* The lesion IS the entity here — it gates the rule alone and gives the
@@ -331,6 +444,9 @@ function dxAmlRule(spec) {
            hierarchy does that work — but a spec may carry chapter-sourced ones
            (MECOM's MPN-history rule is the case that added the seam). */
         excludes: spec.excludes || [],
+        expects: [dxAmlIncreasedBlasts(spec)],
+        /* The blast count itself is dxLikelihood.blasts20 and blasts10, one entry for
+           the whole family. */
         supports: [
             /* PATHOGNOMONIC, at the top of the ladder rather than at +4. Each of
                these eight lesions names its own entity and appears nowhere else in
@@ -342,10 +458,6 @@ function dxAmlRule(spec) {
                MarrowDxKernel.js and its test for this tier. */
             ['a defining genetic abnormality is present', 8, function (f) {
                 return dxAbn(f, spec.abn);
-            }],
-            ['blasts ≥20%', 2, function (f) { return dxBlastAtLeast(f, DX_BLAST_AML); }],
-            ['blasts ≥10%, meeting ICC 2022’s threshold', 1, function (f) {
-                return dxBlastAtLeast(f, DX_BLAST_ICC);
             }]
         /* PRIOR CYTOTOXIC THERAPY IS NO LONGER SCORED. It sat at +1 across all
            eight generated rules, and six of the eight pasted chapters put a
@@ -380,6 +492,8 @@ dxRules.push(
     {
         id: 'amlNpm1',
         family: 'aml',
+        prior: function (f) { return f.age !== null && f.age < 18 ? -4 : -2; },
+        priorReason: 'NPM1 is mutated in nearly a third of adult AML and in 6-8% of childhood AML',
         who: 'Acute myeloid leukemia with NPM1 mutation',
         icc: 'AML with mutated NPM1',
         definedBy: {
@@ -390,12 +504,19 @@ dxRules.push(
         requires: [
             ['NPM1 mutation', function (f) { return f.genetics.npm1; }]
         ],
+        expects: [dxAmlIncreasedBlasts({})],
         supports: [
-            ['NPM1 is a defining mutation', 4, function (f) { return f.genetics.npm1; }],
-            ['blasts ≥20%', 2, function (f) { return dxBlastAtLeast(f, DX_BLAST_AML); }],
-            ['blasts ≥10%, meeting ICC 2022’s threshold', 1, function (f) {
-                return dxBlastAtLeast(f, DX_BLAST_ICC);
-            }]
+            /* +8 as the fusions are, and it was +4. "The presence of NPM1 mutation is an
+               AML-defining event" (docs/who/aml-npm1.md), every myelodysplastic and overlap rule excludes on it,
+               and so do the clonal categories: nothing else here can take the case. */
+            ['NPM1 is a defining mutation', 8, function (f) { return f.genetics.npm1; }],
+            /* THE ONE MORPHOLOGIC FEATURE THAT NAMES A MUTATION. In over 10% of blasts it
+               "is highly specific for AML with NPM1 mutation" (docs/who/aml-npm1.md):
+               17 mutated and 49 unmutated cases, sensitivity about 30%, and no unmutated
+               case above 7% (Bennett, Am J Clin Pathol 2010;134:648). Three points and
+               not four because 49 cases cannot show a false positive rate under 5%. A
+               "Rare" chip is not this finding (findingBlastFeature). */
+            ['cup-like nuclei', 3, function (f) { return f.blasts.cupLike; }]
             /* PRIOR CYTOTOXIC THERAPY IS NO LONGER SCORED — the pasted chapter's
                essential criteria read "no history of exposure to cytotoxic
                therapy", so history cannot be evidence FOR this entity. Same
@@ -443,9 +564,16 @@ dxRules.push(
             }, f, ctx.mode, ctx.rule);
         }
     },
+    /* `cebpaDefining` false is one mutation, outside the bZIP region. "Biallelic mutations in
+       CEBPA, or a single mutation located in the bZIP region" (docs/who/aml-cebpa.md), and ICC
+       is narrower still, so it is neither's: 289 of 1010 CEBPA-mutated leukemias (Georgi,
+       Leukemia 2024;38:281), every one of which this rule used to name. A change the report
+       does not place stays eligible, and the comment asks for its location. */
     {
         id: 'amlCebpa',
         family: 'aml',
+        prior: -4,
+        priorReason: 'CEBPA is mutated in 5-11% of AML',
         who: 'Acute myeloid leukemia with CEBPA mutation',
         icc: 'AML with in-frame bZIP CEBPA mutations',
         /* THE ONE ENTITY WHERE THE TWO CLASSIFICATIONS DISAGREE ABOUT WHICH
@@ -456,27 +584,32 @@ dxRules.push(
            prognosis to track those specifically, and sets its floor at 10%.
 
            So a biallelic non-bZIP case is WHO's entity and not ICC's, and the
-           gate is deliberately the LOOSER of the two — a CEBPA mutation — with
-           the configuration reported in the comment. Gating on bZIP would drop
-           every case whose laboratory did not use the word. */
+           gate is deliberately the LOOSER of the two, with the configuration
+           reported in the comment. A mutation the report does not place passes it:
+           gating on bZIP would drop every case whose laboratory did not say. */
         definedBy: {
-            finding: function (f) { return f.genetics.cebpa; },
+            finding: dxCebpaMutation,
             phrase: 'a CEBPA mutation',
             study: 'molecular'
         },
+        /* AND A BLAST COUNT, WHICH NO CLASSIFICATION LETS THIS TYPE GO WITHOUT. The
+           mutation was the only gate, so a CEBPA-mutated marrow with 3% blasts was
+           offered as acute leukemia. "≥ 20% blasts with a myeloid immunophenotype"
+           (docs/who/aml-cebpa.md); 10% in ICC. The lower one gates. */
         requires: [
-            ['CEBPA mutation', function (f) { return f.genetics.cebpa; }]
+            ['CEBPA mutation, biallelic or in the bZIP region', dxCebpaMutation],
+            ['blasts ≥10%', function (f) { return dxBlastAtLeast(f, DX_BLAST_ICC); }]
         ],
+        condition: dxAmlBlastCondition(DX_BLAST_ICC),
         supports: [
-            ['CEBPA is a defining mutation', 4, function (f) { return f.genetics.cebpa; }],
-            ['blasts ≥20%, meeting WHO-HAEM5’s threshold', 2, function (f) {
-                return dxBlastAtLeast(f, DX_BLAST_AML);
-            }],
+            /* +6: above ICC's floor nothing but the myelodysplasia-related types and
+               MDS with increased blasts can share it. */
+            ['CEBPA is a defining mutation', 6, dxCebpaMutation],
             ['in-frame bZIP mutation reported', 2, function (f) { return f.genetics.cebpaBzip; }],
             ['biallelic CEBPA mutation', 1, function (f) { return f.genetics.cebpaBiallelic; }],
             /* Co-mutated GATA2 is enriched ~5-fold in the bZIP/biallelic cases
-               against TAD-only ones, so it is indirect evidence about the
-               position this tool cannot read. Scored, never gated. */
+               against TAD-only ones, so it is indirect evidence about a
+               position the report may not give. Scored, never gated. */
             ['co-mutated GATA2, which is enriched in bZIP and biallelic CEBPA', 2,
                 function (f) { return f.genetics.gata2; }],
             /* Normal karyotype in >90% of these cases against ~43% of AML
@@ -490,19 +623,8 @@ dxRules.push(
            germline N-terminal mutation, and the familial form has very high
            penetrance at a median of 24.5 years. Fires only when the laboratory
            actually reported the mutation as biallelic. */
-        caution: function (f) {
-            if (f.genetics.cebpa !== true) return '';
-            return f.genetics.cebpaBiallelic === true
-                ? 'A biallelic CEBPA mutation raises the possibility of a germline variant; ' +
-                  'germline testing and genetic counseling should be considered.'
-                : 'About 10% of CEBPA-mutated AML arises on a germline variant; germline testing ' +
-                  'should be considered.';
-        },
-        check: function (f) {
-            if (f.genetics.cebpa !== true) return '';
-            return 'Germline testing is done on cultured skin fibroblasts; a mutation persisting ' +
-                'in remission at a VAF near 50% is suspicious.';
-        },
+        caution: dxCebpaGermline,
+        check: dxCebpaGermlineCheck,
         whoFor: function (f) {
             /* WHO keeps 20% here. Below it there is no WHO CEBPA entity to name. */
             return dxBlastAtLeast(f, DX_BLAST_AML) === false
@@ -554,6 +676,9 @@ dxRules.push(
     {
         id: 'amlTp53',
         family: 'aml',
+        // 5-10% of newly diagnosed AML (Ameli, Iran J Pathol 2026;21:153, a meta-analysis).
+        prior: -4,
+        priorReason: 'TP53 is mutated in 5-10% of newly diagnosed AML',
         /* AN ICC ENTITY WITH NO WHO COUNTERPART. WHO-HAEM5 publishes no
            TP53-defined acute myeloid leukemia at all — such a case falls to
            AML-MR through the complex karyotype or 17p loss that usually
@@ -584,8 +709,12 @@ dxRules.push(
             }],
             ['blasts ≥10%', function (f) { return dxBlastAtLeast(f, DX_BLAST_ICC); }]
         ],
+        condition: dxAmlBlastCondition(DX_BLAST_ICC),
         supports: [
-            ['TP53 mutation is defining in ICC 2022', 4, function (f) { return f.genetics.tp53; }],
+            /* +6, and it was +4, level with AML-MR on every case that meets both. The
+               two are one tumor under two classifications, and this is the rule that
+               prints both names: `whoFor` gives AML-MR where the case meets it. */
+            ['TP53 mutation is defining in ICC 2022', 6, function (f) { return f.genetics.tp53; }],
             ['complex karyotype', 2, function (f) { return f.genetics.complex; }],
             ['17p loss', 2, function (f) { return f.genetics.del17p; }],
             /* SURVIVES the sweep that deleted this clause elsewhere: this is an
@@ -594,15 +723,19 @@ dxRules.push(
                progression of MDS, or as therapy-related disease". */
             ['prior cytotoxic therapy', 1, function (f) { return f.history.priorTherapy; }]
         ],
+        /* BELOW 20% ONLY ICC HAS A NAME HERE. WHO-HAEM5 calls the case MDS-biTP53 or MDS-IB2, and
+           those rules offer it; this one printed "acute myeloid leukemia (WHO-HAEM5)" at 13%
+           blasts. `who` carries ICC's name, tagged, as on the MDS types without dysplasia. */
         whoFor: function (f) {
+            if (dxBlastAtLeast(f, DX_BLAST_AML) !== true) {
+                return dxTag(dxIccName('MDS/AML with mutated TP53', f), 'ICC 2022');
+            }
             const mr = dxAmlMrWho(f) === true;
             return dxWhoName(mr ? 'Acute myeloid leukemia, myelodysplasia-related'
                 : 'Acute myeloid leukemia', f);
         },
         iccFor: function (f) {
-            return dxBlastAtLeast(f, DX_BLAST_AML) === true
-                ? dxIccName('AML with mutated TP53', f)
-                : dxIccName('MDS/AML with mutated TP53', f);
+            return dxBlastAtLeast(f, DX_BLAST_AML) === true ? dxIccName('AML with mutated TP53', f) : null;
         },
         diverges: function () { return true; },
         divergence: 'WHO-HAEM5 has no TP53-defined AML; such cases are usually AML-MR. ICC ' +
@@ -611,6 +744,8 @@ dxRules.push(
     {
         id: 'amlMr',
         family: 'aml',
+        prior: -2,
+        priorReason: 'AML, myelodysplasia-related, is 24-35% of AML',
         who: 'Acute myeloid leukemia, myelodysplasia-related',
         icc: 'AML with myelodysplasia-related gene mutations',
         /* THREE ROUTES IN, AND WHO ACCEPTS ALL THREE WHILE ICC ACCEPTS TWO. A
@@ -704,6 +839,12 @@ dxRules.push(
     {
         id: 'aml',
         family: 'aml',
+        /* ALL OF AML, not the share that is left when every defined type is out. While
+           the studies are pending this rule is acute myeloid leukemia itself, and it
+           should lead every one of its own types: what is certain at that point is the
+           leukemia. Each type excludes it once found. */
+        prior: -1,
+        priorReason: 'AML incidence is 4.3 per 100 000 person-years, about level with MDS',
         /* THE RESIDUAL, and WHO-HAEM5 retired the name it used to have: "AML, NOS
            is no longer applicable". What replaces it is a family of eight types
            defined by DIFFERENTIATION, assigned on morphology and immunophenotype
@@ -727,6 +868,7 @@ dxRules.push(
            ICC kept a residual "AML, NOS" and publishes no subtype list at all. */
         who: 'Acute myeloid leukemia, defined by differentiation',
         icc: 'AML, not otherwise specified (NOS)',
+        condition: dxAmlBlastCondition(DX_BLAST_AML),
         requires: [
             ['blasts ≥20%', function (f) { return dxBlastAtLeast(f, DX_BLAST_AML); }]
         ],
@@ -735,7 +877,7 @@ dxRules.push(
                 return f.genetics.amlDefining.present;
             }],
             ['NPM1 names a specific type', function (f) { return f.genetics.npm1; }],
-            ['CEBPA names a specific type', function (f) { return f.genetics.cebpa; }],
+            ['CEBPA names a specific type', dxCebpaMutation],
             /* ADDED WHEN THE FIRST FAMILY BOX WAS PASTED (minimal differentiation,
                docs/who/aml-minimal-differentiation.md): its criteria exclude "AML
                types with defined genetic alterations", a family that in WHO-HAEM5
@@ -749,7 +891,7 @@ dxRules.push(
             }]
         ],
         supports: [
-            ['blasts ≥20%', 4, function (f) { return dxBlastAtLeast(f, DX_BLAST_AML); }]
+            /* The blast count is dxLikelihood.blasts20, at twice what the types get. */
             /* PRIOR CYTOTOXIC THERAPY IS NO LONGER SCORED. The clause survived
                the earlier sweep because no family chapter was pasted; the first
                one now is, and its essential criteria carry the same "not
@@ -771,11 +913,15 @@ dxRules.push(
                finished while the studies are out: an AML whose subtype is not yet
                known is not "AML, NOS". The pending line (dxComment) says the rest. */
             if (dxPendingStudies(f).length) {
-                parts.push('The findings are diagnostic of acute myeloid leukemia.');
+                parts.push(dxClassificationSentence(ctx.rule, f, 'acute myeloid leukemia', 'diagnostic'));
             } else {
-                parts.push('No defining genetic abnormality is identified. The findings are ' +
-                    'consistent with acute myeloid leukemia defined by differentiation (WHO-HAEM5) ' +
-                    'and AML, NOS (ICC 2022); the WHO-HAEM5 type is assigned by immunophenotype.');
+                // One that is not of the defining kind still has to be reported.
+                if (f.genetics.cebpa === true) {
+                    parts.push('Molecular studies show a single CEBPA mutation outside the bZIP region.');
+                }
+                parts.push('No defining genetic abnormality is identified. ' + dxAmlConsistentWith(f,
+                    'acute myeloid leukemia defined by differentiation (WHO-HAEM5) ' +
+                    'and AML, NOS (ICC 2022); the WHO-HAEM5 type is assigned by immunophenotype.'));
             }
             return parts.filter(Boolean).join(' ');
         },
@@ -801,8 +947,13 @@ dxRules.push(
                     'rearrangements; FISH or a fusion transcript assay is recommended.');
             }
 
-            return notes.join(' ');
-        }
+            /* A CEBPA mutation that is not the type is still one that may be inherited: the
+               germline ones are N-terminal. */
+            notes.push(dxCebpaGermline(f));
+
+            return notes.filter(Boolean).join(' ');
+        },
+        check: dxCebpaGermlineCheck
     }
 
 );

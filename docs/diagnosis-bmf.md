@@ -138,7 +138,7 @@ question printed a note asking for a test that could not have changed the answer
 **The cellularity limb is ANDed in**, since severity is "< 25% *plus* two of three". Where no
 percentage was typed a **markedly** hypocellular chip answers it — the pathologist's own statement
 of the same fact, the same substitution `cellularity.hypoForAge` already makes. A *mildly*
-hypocellular chip does not.
+hypocellular chip does not. A range answers when both its ends fall on one side (`dxCellBelow`).
 
 ## What the rules read that nothing read before
 
@@ -152,6 +152,16 @@ nor `cellularity` can say.
 - **The floors are the counter rows' own published ranges** (`aspCells`, `aspNeutPool`), read
   rather than copied. `LINEAGE_ABSENT_PCT = 1` is the one number no row publishes, and it scores
   rather than gates.
+- **A share is read against how full the marrow is** (`findingMarrowCrowding`), once the cellularity
+  is above the published range for the age. Under half the row's floor is a markedly reduced line. A
+  share short of the floor by less than that is a working line where its blood count is normal, unless
+  the chip says decreased: an erythroid count of 14.7% instead of 15% used to take amegakaryocytic
+  thrombocytopenia from first place to nowhere.
+- **A hemodilute aspirate is not counted here.** Blood has no erythroid precursors, so its shares
+  cannot show that a line is missing. The chips answer.
+- **A lineage nobody described is answered by its blood count** (`dxLineReduced`): normal platelets
+  or neutrophils mean that line is preserved. With the megakaryocyte row blank, a marrow of 0.5%
+  erythroid cells used to rank PRCA third.
 - **`granulocytic` is the neutrophil pool, not the counter's `myeloid` lineage tag**, and the
   difference decides whether agranulocytosis is visible at all: that tag also carries eosinophils,
   basophils, monocytes and conditionally the blasts, every one of which is preserved in the entity
@@ -174,7 +184,10 @@ Running the family through the harness — not reading it — turned up the same
 why that is wrong (a gate decides eligibility, a weight decides rank among the eligible), and the
 symptom was concrete: acquired amegakaryocytic thrombocytopenia scored **0 against ICUS's 4** on a
 marrow with an isolated thrombocytopenia and no megakaryocytes. Each rule now scores its own
-lineage at +4.
+lineage: +8 when it is absent or nearly so and the other lines are preserved. For PRCA that is under 5%
+erythroid cells with no leukocytosis and no erythroid dysplasia; short of it PRCA takes +7, or +4 where
+other cells crowd the marrow. Amegakaryocytic thrombocytopenia takes +6. Agranulocytosis takes +5 for
+neutrophils below 0.5 and +3 for the marrow finding, by the chip or by a count under half the row's floor.
 
 **PRCA was the harder version of it.** Its two supports both needed a *counted* differential
 ("erythroid precursors below 1%", "a markedly elevated M:E ratio"), so on the ordinary path —
@@ -188,22 +201,25 @@ not; the ratio is printed in the comment, where it informs without scoring.
 below 1% — so a marrow with a very high M:E and a few erythroblasts on the count was *excluded*, on
 the very picture that should have made it likelier. Means 2016 expects exactly that: "a few
 proerythroblasts and/or basophilic erythroblasts … not exceeding 5%". The gate now reads
-`erythroid.markedlyReduced` (`findingLineages`): counted below 5%, or 5–10% with an M:E of 10:1 or
-more, or the markedly-decreased chip. It scores in two exclusive rungs, aplasia below 1% +5 and
-markedly reduced +4 — raised from a single +4, which tied an MDS-LB scored on anemia and its prior
-alone whenever the erythroid dysplasia row was blank, as it must be with no erythroblasts to judge.
+`erythroid.markedlyReduced` (`findingLineages`): counted below 5%, or below 7.5% with an M:E of 10:1 or
+more, or the markedly-decreased chip. It scores in exclusive rungs (above), raised from a single +4,
+which tied an MDS-LB scored on anemia and its prior alone whenever the erythroid dysplasia row was
+blank, as it must be with no erythroblasts to judge.
 `lineageAplasia` reads the same field for the erythroid line, so a markedly reduced line explains
 the anemia for ICUS/CCUS too. Synthetic cohort, 0–5% erythroid: PRCA first in 90–98% of cases, no
-other presentation worse.
+other presentation worse. **The 2026-12 reweighting broke this and it was put back:** its +8 stopped at
+1%, so a marrow of 1–5% tied with "no neoplasm". The cohort is at 93–97% again. A change to the
+priors or to the boundary categories needs that range checked again.
 
 **`dxLikelihood.lineageAplasia` is the other half of that fix.** ICUS was being paid full price for
 an "unexplained" cytopenia that had just been explained — a marrow with no erythroid precursors
 accounts for the anemia completely, and "idiopathic", "of undetermined significance" and "no
-morphologic evidence of a myeloid neoplasm" are all claims that it did not. The three absences
-score −3 / −2 / −2 against those rules. **The granulocytic left shift is deliberately not in that
-test**, though the agranulocytosis rule scores it: a myeloid left shift is one of the commonest
-findings in marrow practice, and reading it as an explanation would penalise ICUS on half the
-differential.
+morphologic evidence of a myeloid neoplasm" are all claims that it did not. An absence scores −3
+against ICUS, CCUS and CHIP and −2 against no neoplasm. **A granulocytic left shift is deliberately not
+in that test**: it is one of the commonest findings in marrow practice, and reading it as an explanation
+would penalise ICUS on half the differential. A maturation arrest or a markedly reduced granulocytic line
+beside a neutropenia is in it. The
+other things that explain a cytopenia are listed in [diagnosis.md](diagnosis.md), "Likelihood review".
 
 `dxLikelihood.marrowHypocellular` is the third registry entry, and it closes the gap
 `dxInputCoverageAudit`'s own header names as its worked example. **`mdsH` is weighted alongside the
@@ -213,6 +229,12 @@ competitor unpaid would separate the pair by which rule happened to be written s
 marrow has already left its differential and a negative weight would be arithmetic on a dead rule;
 `mdsH` gates on the tighter percentage, which is null whenever nobody typed one, so a normocellular
 chip does real work there.
+
+**The chip is usually the Core tab's arithmetic, so a published cutoff stands beside it** (`dxHypocellular`).
+"100 minus age" calls 8% normocellular at 85. That excluded aplastic anemia, and charged hypoplastic MDS on
+marrows that meet its criterion after MDS-LB had been excluded for meeting it. Below 30% (20% from age 70)
+now counts as hypocellular for both, and below 25% meets the aplastic anemia gate at any age. Above 50%
+costs aplastic anemia 3 points: the gate alone admits a 60% marrow at 30.
 
 ## Genetics: one rule is three-valued and three are collapsed
 
@@ -226,15 +248,18 @@ file over.
 
 ## Priors
 
-On the table's one denominator — a share of the marrows that reach this differential, never a
-population incidence.
+On the scale every rule uses ([diagnosis.md](diagnosis.md), "Likelihood review").
 
 | rule | prior | why |
 |---|---|---|
-| `aplasticAnemia` | −1 | uncommon overall (2–3 per million per year), and much the commonest member of this family |
-| `prca` | −2 | rare, and reached only by a marrow whose erythroid line is absent with the other two intact |
-| `agranulocytosis` | −2 | uncommon, and usually drug-induced rather than primary |
-| `amegakaryocytic` | −3 | the least often reached member |
+| `aplasticAnemia` | −5 | 2–3 per million per year, about a sixteenth of MDS |
+| `prca` | −6 | about 1 per million per year |
+| `agranulocytosis` | −5 | about 3.5 per million per year, and many cases never need a marrow |
+| `amegakaryocytic` | −8 | known from case reports and small series |
+
+They were −1 to −3, on the argument that few things compete in a hypocellular or single-lineage marrow. That
+finding is scored where it is recorded, and counting it in the prior as well let two mild cytopenias in a
+slightly hypocellular marrow be aplastic anemia.
 
 ## What is deliberately not a rule
 
