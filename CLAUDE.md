@@ -18,14 +18,16 @@ Author: Michael Moravek, MD. Not for clinical use.
 
 ## Running & developing
 
-- **No build step, no bundler, no package manager, no tests.** Pure static HTML/CSS/vanilla JS.
+- **No build step, no bundler, no package manager.** Pure static HTML/CSS/vanilla JS.
 - **`images/` and `vendor/fontawesome/` are the only binary content** — the photomicrographs for the reference
   section's red cell atlas and ring sideroblasts topic (~6MB) and the icon fonts (~1MB). Vendored and never hotlinked: the app must work from `file://`
   offline and must make no outbound request from a screen that has patient data on it.
 - To run: open `Marrow.html` (or `Liver.html`) directly in a browser (or serve the folder with any
   static server, e.g. `python -m http.server`, if you need a real origin for clipboard APIs).
 - No external dependency: FontAwesome Free 6 is vendored in `vendor/fontawesome/` (it replaced a CDN kit, so the icons load offline too).
-- "Test" by loading the page and clicking through the tabs; check the browser console.
+- Test by loading the page and clicking through the tabs; check the browser console.
+- **The Diagnosis tab also has Node checks: `node tests/run.js`**, about 15 seconds. Run it after changing a rule, a weight,
+  a finding or a comment. It stubs the form, so it does not replace loading the page. See [tests/README.md](tests/README.md).
 
 
 ## Files

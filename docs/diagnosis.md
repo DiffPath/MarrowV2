@@ -1407,7 +1407,7 @@ checks were run on the code before and after:
 The expectations are their author's, so the first figure measures agreement with them and not accuracy on
 patients. The three that remain are B12 deficiency under the rule-out-MDS template, where the template prior
 carries MDS-LB. Nearly all of the 71 lost the input that decides the case (the blast count, the reticulin
-grade, the panel). The harness is not in the repo.
+grade, the panel). The checks are in `tests/`; `node tests/run.js` runs them all.
 
 **Diagnostic gaps, not filled.** What the app says today is in parentheses where it misleads.
 
